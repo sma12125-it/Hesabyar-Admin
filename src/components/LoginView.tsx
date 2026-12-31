@@ -1,5 +1,15 @@
 import { useState, type FormEvent } from 'react';
-import { Eye, EyeOff, Loader2, Lock, Moon, ShieldCheck, Sun, AlertTriangle } from 'lucide-react';
+import {
+  Eye,
+  EyeOff,
+  Loader2,
+  Lock,
+  Moon,
+  RefreshCw,
+  ShieldCheck,
+  Sun,
+  AlertTriangle,
+} from 'lucide-react';
 import { BrandMark } from './BrandMark';
 import { apiRequest, ApiError } from '../lib/api';
 import type {
@@ -11,7 +21,10 @@ import type {
 
 interface LoginViewProps {
   configStatus: AuthConfigStatus | null;
+  checkingStatus?: boolean;
   staticHostError?: string | null;
+  connectionError?: string | null;
+  onRetryStatus?: () => void;
   expiredMessage?: string | null;
   isDark: boolean;
   onToggleTheme: () => void;
@@ -20,7 +33,10 @@ interface LoginViewProps {
 
 export function LoginView({
   configStatus,
+  checkingStatus = false,
   staticHostError,
+  connectionError,
+  onRetryStatus,
   expiredMessage,
   isDark,
   onToggleTheme,
@@ -145,6 +161,34 @@ export function LoginView({
             </p>
           </div>
 
+          {checkingStatus && !configStatus && !staticHostError && !connectionError && (
+            <div className="mb-5 flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-300">
+              <Loader2 className="h-4 w-4 shrink-0 animate-spin text-teal-700 dark:text-teal-400" />
+              <span>در حال بررسی وضعیت اتصال به سرور...</span>
+            </div>
+          )}
+
+          {connectionError && (
+            <div className="mb-5 rounded-xl border border-rose-200 bg-rose-50/80 p-4 text-xs leading-relaxed text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-200">
+              <div className="flex items-center gap-2 font-semibold">
+                <AlertTriangle className="h-4 w-4 shrink-0" />
+                <span>خطا در برقراری ارتباط با سرور</span>
+              </div>
+              <p className="mt-1.5">{connectionError}</p>
+              {onRetryStatus && (
+                <button
+                  type="button"
+                  disabled={checkingStatus}
+                  onClick={onRetryStatus}
+                  className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-medium text-rose-700 transition-colors hover:bg-rose-100 disabled:opacity-50 dark:border-rose-800 dark:bg-slate-900 dark:text-rose-300 dark:hover:bg-rose-950/50"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${checkingStatus ? 'animate-spin' : ''}`} />
+                  <span>بررسی مجدد اتصال</span>
+                </button>
+              )}
+            </div>
+          )}
+
           {staticHostError && (
             <div className="mb-5 rounded-xl border border-amber-200 bg-amber-50/80 p-4 text-xs leading-relaxed text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
               <div className="flex items-center gap-2 font-semibold">
@@ -155,6 +199,17 @@ export function LoginView({
               <p className="mt-2 text-[11px] text-amber-800/90 dark:text-amber-300/80">
                 برای حفظ امنیت، کلید <span className="ltr-inline font-mono">SUPABASE_SERVICE_ROLE_KEY</span> و رمز SMTP هرگز نباید در GitHub Pages قرار بگیرند؛ سرور Express را روی یک میزبان Node.js اجرا کرده و فقط آدرس آن را در متغیر <span className="ltr-inline font-mono">VITE_API_BASE_URL</span> گیتهاب وارد کنید.
               </p>
+              {onRetryStatus && (
+                <button
+                  type="button"
+                  disabled={checkingStatus}
+                  onClick={onRetryStatus}
+                  className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-amber-800 transition-colors hover:bg-amber-100 disabled:opacity-50 dark:border-amber-800 dark:bg-slate-900 dark:text-amber-200"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${checkingStatus ? 'animate-spin' : ''}`} />
+                  <span>بررسی مجدد</span>
+                </button>
+              )}
             </div>
           )}
 
@@ -172,6 +227,17 @@ export function LoginView({
                   <li key={name}>• {name}</li>
                 ))}
               </ul>
+              {onRetryStatus && (
+                <button
+                  type="button"
+                  disabled={checkingStatus}
+                  onClick={onRetryStatus}
+                  className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-amber-800 transition-colors hover:bg-amber-100 disabled:opacity-50 dark:border-amber-800 dark:bg-slate-900 dark:text-amber-200"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${checkingStatus ? 'animate-spin' : ''}`} />
+                  <span>بررسی مجدد اتصال</span>
+                </button>
+              )}
             </div>
           )}
 
@@ -263,7 +329,9 @@ export function LoginView({
                 type="submit"
                 disabled={
                   submitting ||
+                  checkingStatus ||
                   Boolean(staticHostError) ||
+                  Boolean(connectionError) ||
                   (configStatus !== null && !configStatus.configured)
                 }
                 className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-teal-800 disabled:cursor-not-allowed disabled:bg-teal-700/45 dark:bg-teal-600 dark:hover:bg-teal-500"

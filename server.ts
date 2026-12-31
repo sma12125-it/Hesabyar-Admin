@@ -21,6 +21,7 @@ async function startServer() {
 
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
+  app.disable('etag');
 
   // Basic security headers compatible with embedded preview iframe
   app.use((_req, res, next) => {
@@ -45,7 +46,7 @@ async function startServer() {
         res.setHeader('Access-Control-Allow-Origin', normalized);
         res.setHeader('Vary', 'Origin');
         res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,DELETE,OPTIONS');
-        res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+        res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Requested-With');
         res.setHeader('Access-Control-Max-Age', '600');
       }
     }

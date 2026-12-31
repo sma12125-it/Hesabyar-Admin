@@ -85,7 +85,18 @@ export async function apiRequest<T>(
     });
   };
 
-  let resp = await exec();
+  let resp: Response;
+  try {
+    resp = await exec();
+  } catch {
+    throw new ApiError(
+      getApiBaseUrl()
+        ? 'ارتباط با سرور بک‌اند برقرار نشد. آدرس VITE_API_BASE_URL، وضعیت اجرا بودن سرور و تنظیم CORS_ALLOWED_ORIGINS را بررسی کنید.'
+        : 'ارتباط با سرور برنامه برقرار نشد. ممکن است سرور در حال راه‌اندازی مجدد باشد.',
+      0,
+      'NETWORK_ERROR'
+    );
+  }
 
   if (auth && resp.status === 401 && currentTokens?.refreshToken) {
     const refreshed = await tryRefreshTokens();

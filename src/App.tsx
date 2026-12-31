@@ -49,7 +49,9 @@ function AdminShell() {
   });
 
   const [configStatus, setConfigStatus] = useState<AuthConfigStatus | null>(null);
+  const [checkingStatus, setCheckingStatus] = useState(true);
   const [staticHostError, setStaticHostError] = useState<string | null>(null);
+  const [connectionError, setConnectionError] = useState<string | null>(null);
   const [admin, setAdmin] = useState<AdminUserSession | null>(null);
   const [expiredMessage, setExpiredMessage] = useState<string | null>(null);
 
@@ -76,25 +78,51 @@ function AdminShell() {
     return () => setUnauthorizedHandler(null);
   }, []);
 
-  useEffect(() => {
-    apiRequest<AuthConfigStatus>('/api/auth/status', { auth: false })
-      .then((res) => {
-        setStaticHostError(null);
-        setConfigStatus(res);
-      })
-      .catch((err) => {
-        if (err instanceof ApiError && err.code === 'STATIC_HOST_NO_API') {
-          setStaticHostError(err.message);
-          setConfigStatus(null);
-          return;
-        }
-        setStaticHostError(null);
-        setConfigStatus({
-          configured: false,
-          missingVars: ['SUPABASE_URL', 'SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY'],
-          smtpConfigured: false,
-        });
+  const checkServerStatus = async (attempt = 0): Promise<void> => {
+    setCheckingStatus(true);
+    try {
+      const res = await apiRequest<AuthConfigStatus>('/api/auth/status', {
+        auth: false,
+        cache: 'no-store',
       });
+      setStaticHostError(null);
+      setConnectionError(null);
+      setConfigStatus(res);
+      setCheckingStatus(false);
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'STATIC_HOST_NO_API') {
+        setStaticHostError(err.message);
+        setConnectionError(null);
+        setConfigStatus(null);
+        setCheckingStatus(false);
+        return;
+      }
+
+      const isTransient =
+        err instanceof ApiError &&
+        (err.code === 'NETWORK_ERROR' || err.status === 0 || err.status === 502 || err.status === 503 || err.status === 504);
+
+      if (isTransient && attempt < 2) {
+        window.setTimeout(() => {
+          void checkServerStatus(attempt + 1);
+        }, (attempt + 1) * 700);
+        return;
+      }
+
+      setStaticHostError(null);
+      setConfigStatus(null);
+      setConnectionError(
+        err instanceof ApiError
+          ? err.message
+          : 'بررسی وضعیت اتصال به سرور ناموفق بود. لطفاً دوباره تلاش کنید.'
+      );
+      setCheckingStatus(false);
+    }
+  };
+
+  useEffect(() => {
+    void checkServerStatus(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleLoginSuccess = (session: SessionTokens, user: AdminUserSession) => {
@@ -151,7 +179,10 @@ function AdminShell() {
     return (
       <LoginView
         configStatus={configStatus}
+        checkingStatus={checkingStatus}
         staticHostError={staticHostError}
+        connectionError={connectionError}
+        onRetryStatus={() => void checkServerStatus(0)}
         expiredMessage={expiredMessage}
         isDark={isDark}
         onToggleTheme={() => setIsDark((d) => !d)}
