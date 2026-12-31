@@ -2,7 +2,12 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { getConfigStatus, isAdminEmailAllowed } from '../config.ts';
 import { createEphemeralAnonClient, getAdminClient } from '../supabase.ts';
-import { authLimiter, decodeJwtAal, extractBearerToken } from '../middleware.ts';
+import {
+  authLimiter,
+  decodeJwtAal,
+  extractBearerToken,
+  listUserTotpFactors,
+} from '../middleware.ts';
 import { writeAuditLog } from '../audit.ts';
 
 const router = Router();
@@ -112,13 +117,15 @@ router.post('/login', authLimiter, async (req, res) => {
       refresh_token: data.session.refresh_token,
     });
 
-    let verifiedTotp: Array<{ id: string; friendly_name?: string; status: string; created_at: string }> = [];
-    try {
-      const { data: factorsData } = await userClient.auth.mfa.listFactors();
-      verifiedTotp = (factorsData?.totp || []).filter((f) => f.status === 'verified');
-    } catch {
-      verifiedTotp = [];
+    const factorsResult = await listUserTotpFactors(userClient);
+    if (!factorsResult.ok) {
+      res.status(factorsResult.status).json({
+        code: factorsResult.code,
+        error: factorsResult.error,
+      });
+      return;
     }
+    const verifiedTotp = factorsResult.verified;
     const aal = decodeJwtAal(data.session.access_token);
 
     if (verifiedTotp.length > 0 && aal !== 'aal2') {
@@ -355,8 +362,26 @@ router.get('/me', async (req, res) => {
       return;
     }
     const userClient = createEphemeralAnonClient(token);
-    const { data: factorsData } = await userClient.auth.mfa.listFactors();
-    const totpFactors = (factorsData?.totp || []).map((f) => ({
+    const factorsResult = await listUserTotpFactors(userClient);
+    if (!factorsResult.ok) {
+      res.status(factorsResult.status).json({
+        code: factorsResult.code,
+        error: factorsResult.error,
+      });
+      return;
+    }
+
+    const aal = decodeJwtAal(token);
+    const mfaEnabled = factorsResult.verified.length > 0;
+    if (mfaEnabled && aal !== 'aal2') {
+      res.status(403).json({
+        code: 'MFA_REQUIRED',
+        error: 'تأیید ورود دومرحله‌ای (کد ۶ رقمی TOTP) برای دسترسی به پنل الزامی است.',
+      });
+      return;
+    }
+
+    const totpFactors = factorsResult.factors.map((f) => ({
       id: f.id,
       friendlyName: f.friendly_name || 'Authenticator App',
       status: f.status,
@@ -366,8 +391,8 @@ router.get('/me', async (req, res) => {
       user: {
         id: userData.user.id,
         email: userData.user.email.toLowerCase(),
-        aal: decodeJwtAal(token),
-        mfaEnabled: totpFactors.some((f) => f.status === 'verified'),
+        aal,
+        mfaEnabled,
         factors: totpFactors,
       },
     });
@@ -402,6 +427,22 @@ router.post('/mfa/enroll', authLimiter, async (req, res) => {
       access_token: token,
       refresh_token: refreshToken,
     });
+
+    const factorsResult = await listUserTotpFactors(userClient);
+    if (!factorsResult.ok) {
+      res.status(factorsResult.status).json({
+        code: factorsResult.code,
+        error: factorsResult.error,
+      });
+      return;
+    }
+    if (factorsResult.verified.length > 0 && decodeJwtAal(token) !== 'aal2') {
+      res.status(403).json({
+        code: 'MFA_REQUIRED',
+        error: 'برای افزودن عامل TOTP جدید باید ابتدا با کد ۶ رقمی (aal2) احراز هویت شده باشید.',
+      });
+      return;
+    }
 
     const { data, error } = await userClient.auth.mfa.enroll({
       factorType: 'totp',
@@ -454,6 +495,22 @@ router.post('/mfa/confirm-enroll', authLimiter, async (req, res) => {
       access_token: token,
       refresh_token: parsed.data.refreshToken,
     });
+
+    const factorsResult = await listUserTotpFactors(userClient);
+    if (!factorsResult.ok) {
+      res.status(factorsResult.status).json({
+        code: factorsResult.code,
+        error: factorsResult.error,
+      });
+      return;
+    }
+    if (factorsResult.verified.length > 0 && decodeJwtAal(token) !== 'aal2') {
+      res.status(403).json({
+        code: 'MFA_REQUIRED',
+        error: 'برای تأیید عامل TOTP جدید باید ابتدا با کد ۶ رقمی (aal2) احراز هویت شده باشید.',
+      });
+      return;
+    }
 
     const { data: challengeData, error: challengeErr } = await userClient.auth.mfa.challenge({
       factorId: parsed.data.factorId,

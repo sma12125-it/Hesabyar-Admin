@@ -650,7 +650,14 @@ router.post('/users/:id/send-reset', async (req, res) => {
       .eq('user_id', userId)
       .maybeSingle();
 
-    const redirectTo = getAppBaseUrl(req.get('x-forwarded-host') || req.get('host'));
+    const redirectTo = getAppBaseUrl();
+    if (!redirectTo) {
+      res.status(503).json({
+        error:
+          'آدرس عمومی برنامه تنظیم نشده است. متغیر APP_URL را تنظیم کنید یا یک مبدأ مجاز در CORS_ALLOWED_ORIGINS قرار دهید.',
+      });
+      return;
+    }
     const smtpReady = getConfigStatus().smtpConfigured;
 
     let deliveryMethod: 'smtp' | 'supabase' = 'supabase';
