@@ -1163,7 +1163,7 @@ router.get('/sharing', async (req, res) => {
 
   try {
     const admin = getAdminClient();
-    const [sharesRes, profilesRes, dongRes, accessRes] = await Promise.all([
+    const [sharesRes, profilesRes, dongResInitial, accessRes] = await Promise.all([
       admin
         .from('shared_assets')
         .select('id, owner_id, grantee_id, kind, local_id, handle, display_name, updated_at')
@@ -1172,6 +1172,11 @@ router.get('/sharing', async (req, res) => {
       admin.from('dong_events').select('*').order('updated_at', { ascending: false }).limit(200),
       admin.from('dong_event_access').select('*'),
     ]);
+
+    const dongRes =
+      dongResInitial.error && !isTableMissingError(dongResInitial.error)
+        ? await admin.from('dong_events').select('*').limit(200)
+        : dongResInitial;
 
     const profileMap = new Map<
       string,

@@ -112,8 +112,13 @@ router.post('/login', authLimiter, async (req, res) => {
       refresh_token: data.session.refresh_token,
     });
 
-    const { data: factorsData } = await userClient.auth.mfa.listFactors();
-    const verifiedTotp = (factorsData?.totp || []).filter((f) => f.status === 'verified');
+    let verifiedTotp: Array<{ id: string; friendly_name?: string; status: string; created_at: string }> = [];
+    try {
+      const { data: factorsData } = await userClient.auth.mfa.listFactors();
+      verifiedTotp = (factorsData?.totp || []).filter((f) => f.status === 'verified');
+    } catch {
+      verifiedTotp = [];
+    }
     const aal = decodeJwtAal(data.session.access_token);
 
     if (verifiedTotp.length > 0 && aal !== 'aal2') {
