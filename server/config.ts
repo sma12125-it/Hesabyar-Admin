@@ -84,3 +84,16 @@ export function getAppBaseUrl(fallbackHost?: string): string {
   }
   return 'http://localhost:3000';
 }
+
+export function getAllowedCorsOrigins(): string[] {
+  const raw = (process.env.CORS_ALLOWED_ORIGINS || '').trim();
+  if (!raw) return [];
+  return Array.from(
+    new Set(
+      raw
+        .split(',')
+        .map((origin) => origin.trim().replace(/\/+$/, ''))
+        .filter((origin) => /^https?:\/\//i.test(origin) && origin !== '*')
+    )
+  );
+}

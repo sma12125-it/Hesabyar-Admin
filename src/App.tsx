@@ -28,7 +28,7 @@ import { AuditLogsView } from './components/AuditLogsView';
 import { SystemHealthView } from './components/SystemHealthView';
 import { AdminSecurityModal } from './components/AdminSecurityModal';
 import { ToastProvider, useToast } from './components/ui/Toast';
-import { apiRequest, setSessionTokens, setUnauthorizedHandler } from './lib/api';
+import { apiRequest, ApiError, setSessionTokens, setUnauthorizedHandler } from './lib/api';
 import type {
   AdminUserSession,
   AuthConfigStatus,
@@ -49,6 +49,7 @@ function AdminShell() {
   });
 
   const [configStatus, setConfigStatus] = useState<AuthConfigStatus | null>(null);
+  const [staticHostError, setStaticHostError] = useState<string | null>(null);
   const [admin, setAdmin] = useState<AdminUserSession | null>(null);
   const [expiredMessage, setExpiredMessage] = useState<string | null>(null);
 
@@ -77,14 +78,23 @@ function AdminShell() {
 
   useEffect(() => {
     apiRequest<AuthConfigStatus>('/api/auth/status', { auth: false })
-      .then((res) => setConfigStatus(res))
-      .catch(() =>
+      .then((res) => {
+        setStaticHostError(null);
+        setConfigStatus(res);
+      })
+      .catch((err) => {
+        if (err instanceof ApiError && err.code === 'STATIC_HOST_NO_API') {
+          setStaticHostError(err.message);
+          setConfigStatus(null);
+          return;
+        }
+        setStaticHostError(null);
         setConfigStatus({
           configured: false,
           missingVars: ['SUPABASE_URL', 'SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY'],
           smtpConfigured: false,
-        })
-      );
+        });
+      });
   }, []);
 
   const handleLoginSuccess = (session: SessionTokens, user: AdminUserSession) => {
@@ -141,6 +151,7 @@ function AdminShell() {
     return (
       <LoginView
         configStatus={configStatus}
+        staticHostError={staticHostError}
         expiredMessage={expiredMessage}
         isDark={isDark}
         onToggleTheme={() => setIsDark((d) => !d)}

@@ -11,6 +11,7 @@ import type {
 
 interface LoginViewProps {
   configStatus: AuthConfigStatus | null;
+  staticHostError?: string | null;
   expiredMessage?: string | null;
   isDark: boolean;
   onToggleTheme: () => void;
@@ -19,6 +20,7 @@ interface LoginViewProps {
 
 export function LoginView({
   configStatus,
+  staticHostError,
   expiredMessage,
   isDark,
   onToggleTheme,
@@ -143,6 +145,19 @@ export function LoginView({
             </p>
           </div>
 
+          {staticHostError && (
+            <div className="mb-5 rounded-xl border border-amber-200 bg-amber-50/80 p-4 text-xs leading-relaxed text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
+              <div className="flex items-center gap-2 font-semibold">
+                <AlertTriangle className="h-4 w-4 shrink-0" />
+                <span>اتصال به سرور بک‌اند تنظیم نشده است</span>
+              </div>
+              <p className="mt-1.5 text-amber-800 dark:text-amber-300/90">{staticHostError}</p>
+              <p className="mt-2 text-[11px] text-amber-800/90 dark:text-amber-300/80">
+                برای حفظ امنیت، کلید <span className="ltr-inline font-mono">SUPABASE_SERVICE_ROLE_KEY</span> و رمز SMTP هرگز نباید در GitHub Pages قرار بگیرند؛ سرور Express را روی یک میزبان Node.js اجرا کرده و فقط آدرس آن را در متغیر <span className="ltr-inline font-mono">VITE_API_BASE_URL</span> گیتهاب وارد کنید.
+              </p>
+            </div>
+          )}
+
           {configStatus && !configStatus.configured && (
             <div className="mb-5 rounded-xl border border-amber-200 bg-amber-50/80 p-4 text-xs leading-relaxed text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
               <div className="flex items-center gap-2 font-semibold">
@@ -246,7 +261,11 @@ export function LoginView({
 
               <button
                 type="submit"
-                disabled={submitting || (configStatus !== null && !configStatus.configured)}
+                disabled={
+                  submitting ||
+                  Boolean(staticHostError) ||
+                  (configStatus !== null && !configStatus.configured)
+                }
                 className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-teal-800 disabled:cursor-not-allowed disabled:bg-teal-700/45 dark:bg-teal-600 dark:hover:bg-teal-500"
               >
                 {submitting ? (

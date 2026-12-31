@@ -6,6 +6,7 @@ import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import authRoutes from './server/routes/auth.ts';
 import adminRoutes from './server/routes/admin.ts';
+import { getAllowedCorsOrigins } from './server/config.ts';
 
 dotenv.config();
 
@@ -31,10 +32,29 @@ async function startServer() {
 
   app.use(express.json({ limit: '1mb' }));
 
-  // Never allow caching on sensitive admin/auth API responses
-  app.use('/api', (_req, res, next) => {
+  // Never allow caching on sensitive admin/auth API responses + strict CORS allowlist (never *)
+  app.use('/api', (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
     res.setHeader('Pragma', 'no-cache');
+
+    const origin = req.headers.origin;
+    if (origin && typeof origin === 'string') {
+      const normalized = origin.trim().replace(/\/+$/, '');
+      const allowedOrigins = getAllowedCorsOrigins();
+      if (allowedOrigins.includes(normalized)) {
+        res.setHeader('Access-Control-Allow-Origin', normalized);
+        res.setHeader('Vary', 'Origin');
+        res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,DELETE,OPTIONS');
+        res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+        res.setHeader('Access-Control-Max-Age', '600');
+      }
+    }
+
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+
     next();
   });
 
