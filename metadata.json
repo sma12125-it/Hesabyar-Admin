@@ -1,0 +1,6 @@
+{
+  "name": "پنل مدیریت حساب‌یار (HesabYar Admin)",
+  "description": "پنل مدیریت و پشتیبانی امن نرم‌افزار حساب‌یار متصل به Supabase برای مدیریت کاربران، سلامت همگام‌سازی ابری، اشتراک‌گذاری‌ها و گزارش اقدامات ادمین.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
