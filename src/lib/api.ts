@@ -95,7 +95,7 @@ export async function apiRequest<T>(
   } catch {
     throw new ApiError(
       getApiBaseUrl()
-        ? 'ارتباط با سرور بک‌اند برقرار نشد. آدرس سرور بک‌اند (Back4app)، وضعیت اجرا بودن سرور و تنظیم CORS_ALLOWED_ORIGINS را بررسی کنید.'
+        ? 'ارتباط با سرور بک‌اند برقرار نشد. آدرس سرور بک‌اند (Render)، وضعیت اجرا بودن سرور و تنظیم CORS_ALLOWED_ORIGINS را بررسی کنید.'
         : 'ارتباط با سرور برنامه برقرار نشد. ممکن است سرور در حال راه‌اندازی مجدد باشد.',
       0,
       'NETWORK_ERROR'
@@ -137,7 +137,7 @@ export async function apiRequest<T>(
       typeof body.error === 'string'
         ? body.error
         : isMissingStaticApi
-          ? 'سرور بک‌اند روی این دامنه در دسترس نیست. آدرس سرور Back4app را در تنظیمات یا صفحه ورود وارد کنید.'
+          ? 'سرور بک‌اند روی این دامنه در دسترس نیست. آدرس سرور Render را در تنظیمات یا صفحه ورود وارد کنید.'
           : 'خطا در ارتباط با سرور. لطفاً دوباره تلاش کنید.',
       resp.status,
       typeof body.code === 'string'

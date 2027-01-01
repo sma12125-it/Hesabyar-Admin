@@ -192,7 +192,7 @@ export function LoginView({
               )}
               <div className="mt-3 rounded-lg border border-rose-200 bg-white/80 p-3 dark:border-rose-900/50 dark:bg-slate-950/40">
                 <p className="mb-2 text-[11px] font-medium text-rose-800 dark:text-rose-200">
-                  اگر Back4app آدرس جدیدی ساخته، لینک را اینجا وارد کنید تا بدون قفل شدن وارد شوید.
+                  اگر آدرس سرور Render تغییر کرده، لینک را اینجا وارد کنید تا بدون قفل شدن وارد شوید.
                 </p>
                 <BackendUrlSettings
                   variant="compact"
