@@ -76,13 +76,41 @@ export function getConfigStatus(): ServerConfigStatus {
   };
 }
 
-export function getAppBaseUrl(fallbackHost?: string): string {
-  const appUrl = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
-  if (appUrl && /^https?:\/\//i.test(appUrl)) return appUrl;
-  if (fallbackHost) {
-    return `https://${fallbackHost.replace(/^https?:\/\//i, '').replace(/\/+$/, '')}`;
+function normalizeHttpUrl(raw?: string | null): string | null {
+  const value = (raw || '').trim().replace(/\/+$/, '');
+  if (!value) return null;
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    if (parsed.username || parsed.password) return null;
+    const path = parsed.pathname === '/' ? '' : parsed.pathname.replace(/\/+$/, '');
+    return `${parsed.origin}${path}`;
+  } catch {
+    return null;
   }
-  return 'http://localhost:3000';
+}
+
+/**
+ * Public base URL used for password-reset redirects.
+ * Never trusts the incoming Host / X-Forwarded-Host header.
+ * Prefers APP_URL, then a configured CORS_ALLOWED_ORIGINS entry.
+ * Local development may fall back to localhost; production returns null if unset.
+ */
+export function getAppBaseUrl(): string | null {
+  const appUrl = normalizeHttpUrl(process.env.APP_URL);
+  if (appUrl) return appUrl;
+
+  const allowedOrigins = getAllowedCorsOrigins();
+  if (allowedOrigins.length > 0) {
+    return allowedOrigins[0];
+  }
+
+  if (process.env.NODE_ENV !== 'production') {
+    const port = (process.env.PORT || '3000').trim() || '3000';
+    return `http://localhost:${port}`;
+  }
+
+  return null;
 }
 
 export function getAllowedCorsOrigins(): string[] {

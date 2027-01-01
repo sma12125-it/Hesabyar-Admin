@@ -1,0 +1,40 @@
+# Dependencies
+node_modules/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.cert
+
+# Build artifacts
+dist/
+dist-ssr/
+server.js
+build/
+coverage/
+
+# Version control and CI
+.git/
+.github/
+.gitignore
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+bun-debug.log*
+
+# Documentation and IDE
+.vscode/
+.idea/
+.DS_Store
+README.md
+metadata.json
+
+# Local tooling
+.cursor/

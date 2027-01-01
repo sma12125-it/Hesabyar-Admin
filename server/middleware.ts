@@ -1,5 +1,6 @@
 import type { Request, Response, NextFunction } from 'express';
 import rateLimit from 'express-rate-limit';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { getConfigStatus, isAdminEmailAllowed } from './config.ts';
 import { createEphemeralAnonClient, getAdminClient } from './supabase.ts';
 
@@ -60,6 +61,59 @@ export function decodeJwtAal(token: string): string | null {
   }
 }
 
+export interface TotpFactorRecord {
+  id: string;
+  friendly_name?: string;
+  status: string;
+  created_at: string;
+}
+
+export type TotpFactorsResult =
+  | { ok: true; factors: TotpFactorRecord[]; verified: TotpFactorRecord[] }
+  | { ok: false; status: number; code: string; error: string };
+
+const MFA_CHECK_FAILED = {
+  ok: false as const,
+  status: 503,
+  code: 'MFA_CHECK_FAILED',
+  error: 'بررسی وضعیت ورود دومرحله‌ای ناموفق بود. لطفاً دوباره تلاش کنید.',
+};
+
+/**
+ * Fail-closed TOTP factor lookup. A transport/API error must never be treated
+ * as "MFA is disabled", otherwise an aal1 session could skip the aal2 gate.
+ */
+export async function listUserTotpFactors(userClient: SupabaseClient): Promise<TotpFactorsResult> {
+  try {
+    const { data: factorsData, error } = await userClient.auth.mfa.listFactors();
+    if (error) {
+      return MFA_CHECK_FAILED;
+    }
+    const factors = (factorsData?.totp || []).map((factor) => ({
+      id: factor.id,
+      friendly_name: factor.friendly_name,
+      status: factor.status,
+      created_at: factor.created_at,
+    }));
+    return {
+      ok: true,
+      factors,
+      verified: factors.filter((factor) => factor.status === 'verified'),
+    };
+  } catch {
+    return MFA_CHECK_FAILED;
+  }
+}
+
+export function mfaRequiredResponse() {
+  return {
+    ok: false as const,
+    status: 403,
+    code: 'MFA_REQUIRED',
+    error: 'تأیید ورود دومرحله‌ای (کد ۶ رقمی TOTP) برای دسترسی به پنل الزامی است.',
+  };
+}
+
 export async function verifyAdminToken(token: string): Promise<{
   ok: boolean;
   status: number;
@@ -108,25 +162,17 @@ export async function verifyAdminToken(token: string): Promise<{
       };
     }
 
-    // Check if user has verified TOTP factors -> enforce aal2
+    // Check if user has verified TOTP factors -> enforce aal2 (fail closed)
     const userClient = createEphemeralAnonClient(token);
-    let mfaEnabled = false;
-    try {
-      const { data: factorsData } = await userClient.auth.mfa.listFactors();
-      const verifiedTotp = (factorsData?.totp || []).filter((f) => f.status === 'verified');
-      mfaEnabled = verifiedTotp.length > 0;
-    } catch {
-      mfaEnabled = false;
+    const factorsResult = await listUserTotpFactors(userClient);
+    if (!factorsResult.ok) {
+      return factorsResult;
     }
+    const mfaEnabled = factorsResult.verified.length > 0;
 
     const aal = decodeJwtAal(token);
     if (mfaEnabled && aal !== 'aal2') {
-      return {
-        ok: false,
-        status: 403,
-        code: 'MFA_REQUIRED',
-        error: 'تأیید ورود دومرحله‌ای (کد ۶ رقمی TOTP) برای دسترسی به پنل الزامی است.',
-      };
+      return mfaRequiredResponse();
     }
 
     return {

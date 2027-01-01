@@ -41,11 +41,28 @@ jobs:
             npm install --legacy-peer-deps --no-audit --no-fund
           fi
 
+      - name: Require VITE_API_BASE_URL for GitHub Pages
+        env:
+          # Public Actions variable (Settings -> Secrets and variables -> Actions -> Variables).
+          # Point it at the hosted Express backend, e.g. the Back4app container URL.
+          # NEVER store SUPABASE_SERVICE_ROLE_KEY or SMTP_PASS in GitHub Pages builds.
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+        run: |
+          if [ -z "${VITE_API_BASE_URL}" ]; then
+            echo "VITE_API_BASE_URL is required for GitHub Pages deploys."
+            echo "Set it as a repository Actions variable to the hosted Express backend URL."
+            exit 1
+          fi
+          case "${VITE_API_BASE_URL}" in
+            http://*|https://*) ;;
+            *)
+              echo "VITE_API_BASE_URL must be an absolute http(s) URL."
+              exit 1
+              ;;
+          esac
+
       - name: Build static frontend for GitHub Pages
         env:
-          # Set VITE_API_BASE_URL in GitHub Repo Settings -> Secrets and variables -> Actions -> Variables
-          # Point it to your hosted Express backend URL (e.g. https://your-backend.example.com).
-          # NEVER add SUPABASE_SERVICE_ROLE_KEY or SMTP_PASS to GitHub Pages builds.
           VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
         run: bun run build:pages
 

@@ -13,8 +13,25 @@ dotenv.config();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = Number.parseInt(process.env.PORT || '3000', 10);
+const parsedPort = Number.parseInt(process.env.PORT || '3000', 10);
+const PORT = Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : 3000;
 const isProd = process.env.NODE_ENV === 'production';
+
+function buildContentSecurityPolicy(): string {
+  return [
+    "default-src 'self'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+    "object-src 'none'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com data:",
+    "img-src 'self' data: blob:",
+    "connect-src 'self'",
+    "worker-src 'self' blob:",
+  ].join('; ');
+}
 
 async function startServer() {
   const app = express();
@@ -23,12 +40,20 @@ async function startServer() {
   app.disable('x-powered-by');
   app.disable('etag');
 
-  // Basic security headers compatible with embedded preview iframe
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    if (isProd) {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+      res.setHeader('Content-Security-Policy', buildContentSecurityPolicy());
+    }
     next();
+  });
+
+  app.get(['/health', '/api/health'], (_req, res) => {
+    res.status(200).json({ ok: true });
   });
 
   app.use(express.json({ limit: '1mb' }));
