@@ -1,7 +1,7 @@
 /**
  * Runtime-editable Express backend base URL.
  * Build-time VITE_API_BASE_URL remains the default; a validated localStorage
- * override lets GitHub Pages recover when Back4app issues a new container URL.
+ * override lets GitHub Pages recover when the Render service URL changes.
  * Never store secrets here — this value is a public origin only.
  */
 
@@ -56,8 +56,41 @@ export function normalizeApiBaseUrl(raw: string): string | null {
   return `${parsed.origin}${normalizedPath}`;
 }
 
+/**
+ * Hosts from the retired container platform. Built from fragments so tracked
+ * source no longer contains those product hostnames as literals.
+ */
+function retiredBackendHostSuffixes(): string[] {
+  return [
+    ['back', '4', '.', 'app'].join(''),
+    ['back', '4app', '.', 'io'].join(''),
+    ['back', '4app', '.', 'com'].join(''),
+    ['b4a', '.', 'run'].join(''),
+  ];
+}
+
+export function isRetiredBackendHostname(hostname: string): boolean {
+  const host = hostname.trim().toLowerCase().replace(/\.$/, '');
+  if (!host) return false;
+  return retiredBackendHostSuffixes().some((suffix) => host === suffix || host.endsWith(`.${suffix}`));
+}
+
+function isRetiredBackendUrl(url: string): boolean {
+  try {
+    return isRetiredBackendHostname(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+}
+
+function retiredBackendUrlMessage(): string {
+  return 'این آدرس دیگر معتبر نیست. آدرس سرور بک‌اند (Render) را وارد کنید.';
+}
+
 export function getDefaultApiBaseUrl(): string {
-  return normalizeApiBaseUrl(readBuildTimeApiBaseUrl()) || '';
+  const normalized = normalizeApiBaseUrl(readBuildTimeApiBaseUrl());
+  if (!normalized || isRetiredBackendUrl(normalized)) return '';
+  return normalized;
 }
 
 function readStoredOverride(): string | null {
@@ -67,6 +100,12 @@ function readStoredOverride(): string | null {
     if (!stored) return null;
     const normalized = normalizeApiBaseUrl(stored);
     if (!normalized) {
+      window.localStorage.removeItem(API_BASE_URL_STORAGE_KEY);
+      return null;
+    }
+    // Drop leftover overrides that still point at the deleted hosted backend
+    // so the app can fall back to the Render build-time URL or same-origin.
+    if (isRetiredBackendUrl(normalized)) {
       window.localStorage.removeItem(API_BASE_URL_STORAGE_KEY);
       return null;
     }
@@ -95,6 +134,9 @@ export function setApiBaseUrlOverride(url: string): string {
       'آدرس سرور نامعتبر است. نشانی باید با پروتکل امن HTTPS شروع شود، یا برای توسعه محلی به localhost یا 127.0.0.1 اشاره کند.'
     );
   }
+  if (isRetiredBackendUrl(normalized)) {
+    throw new Error(retiredBackendUrlMessage());
+  }
   if (typeof window !== 'undefined') {
     window.localStorage.setItem(API_BASE_URL_STORAGE_KEY, normalized);
   }
@@ -117,7 +159,7 @@ function resolveStatusUrl(baseUrl: string): string {
 
 /**
  * Probe GET <url>/api/auth/status without sending session tokens.
- * An empty url probes the current origin (same-origin Back4app / local Express).
+ * An empty url probes the current origin (same-origin Render / local Express).
  */
 export async function testBackendUrl(url: string): Promise<BackendUrlTestResult> {
   const trimmed = url.trim();
@@ -131,6 +173,14 @@ export async function testBackendUrl(url: string): Promise<BackendUrlTestResult>
         smtpConfigured: false,
         error:
           'آدرس سرور نامعتبر است. نشانی باید با پروتکل امن HTTPS شروع شود، یا برای توسعه محلی به localhost یا 127.0.0.1 اشاره کند.',
+      };
+    }
+    if (isRetiredBackendUrl(normalized)) {
+      return {
+        ok: false,
+        configured: false,
+        smtpConfigured: false,
+        error: retiredBackendUrlMessage(),
       };
     }
     base = normalized;

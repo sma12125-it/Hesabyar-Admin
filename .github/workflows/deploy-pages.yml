@@ -44,7 +44,7 @@ jobs:
       - name: Require VITE_API_BASE_URL for GitHub Pages
         env:
           # Public Actions variable (Settings -> Secrets and variables -> Actions -> Variables).
-          # Point it at the hosted Express backend, e.g. the Back4app container URL.
+          # Point it at the hosted Express backend, e.g. https://hesabyar-admin-api.onrender.com.
           # NEVER store SUPABASE_SERVICE_ROLE_KEY or SMTP_PASS in GitHub Pages builds.
           VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
         run: |

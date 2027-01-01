@@ -313,7 +313,7 @@ export function SettingsView({ adminEmail, onSettingsSaved, onApiBaseUrlChanged 
 
   const handleApplyDb = async () => {
     const confirmed = window.confirm(
-      'اتصال جدید فقط روی همین فرایند سرور اعمال می‌شود و با راه‌اندازی مجدد کانتینر Back4app از بین می‌رود. ادامه می‌دهید؟'
+      'اتصال جدید فقط روی همین فرایند سرور اعمال می‌شود و با راه‌اندازی مجدد سرویس Render از بین می‌رود. ادامه می‌دهید؟'
     );
     if (!confirmed) return;
     setApplyingDb(true);
@@ -381,7 +381,7 @@ export function SettingsView({ adminEmail, onSettingsSaved, onApiBaseUrlChanged 
       pushToast({
         tone: 'success',
         title: 'خروجی .env کپی شد',
-        description: 'می‌توانید آن را در Back4app با دکمه Paste .env جای‌گذاری کنید.',
+        description: 'می‌توانید آن را در Environment Variables سرویس Render جای‌گذاری کنید.',
       });
     } catch {
       pushToast({ tone: 'error', title: 'کپی در کلیپ‌بورد ناموفق بود' });
@@ -426,7 +426,7 @@ export function SettingsView({ adminEmail, onSettingsSaved, onApiBaseUrlChanged 
         <div>
           <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">تنظیمات پنل</h1>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            مدیریت آدرس‌ها، SMTP، قالب ایمیل فارسی و اتصال Supabase بدون نیاز به ورود روزمره به Back4app یا داشبورد Supabase
+            مدیریت آدرس‌ها، SMTP، قالب ایمیل فارسی و اتصال Supabase بدون نیاز به ورود روزمره به Render یا داشبورد Supabase
             {settings.updatedAt ? (
               <>
                 {' '}
@@ -467,8 +467,8 @@ export function SettingsView({ adminEmail, onSettingsSaved, onApiBaseUrlChanged 
 
       {settings.runtimeDbOverrideActive ? (
         <div className="rounded-xl border border-teal-200 bg-teal-50/80 p-4 text-xs leading-relaxed text-teal-900 dark:border-teal-900/50 dark:bg-teal-950/30 dark:text-teal-200">
-          اتصال لحظه‌ای Supabase روی همین فرایند سرور فعال است. با راه‌اندازی مجدد کانتینر Back4app، سرور به متغیرهای محیطی
-          برمی‌گردد مگر اینکه خروجی <span className="ltr-inline font-mono">.env</span> را در Back4app ذخیره کنید.
+          اتصال لحظه‌ای Supabase روی همین فرایند سرور فعال است. با راه‌اندازی مجدد سرویس Render، سرور به متغیرهای محیطی
+          برمی‌گردد مگر اینکه خروجی <span className="ltr-inline font-mono">.env</span> را در Render ذخیره کنید.
         </div>
       ) : null}
 
@@ -655,8 +655,8 @@ export function SettingsView({ adminEmail, onSettingsSaved, onApiBaseUrlChanged 
 
       <Card
         icon={Database}
-        title="اتصال دیتابیس Supabase و خروجی آماده .env برای Back4app"
-        description="کلیدهای فعلی هرگز نمایش داده نمی‌شوند. می‌توانید اتصال جدید را آزمایش کنید، به‌صورت لحظه‌ای روی سرور اعمال کنید، یا خروجی .env را برای Back4app کپی کنید."
+        title="اتصال دیتابیس Supabase و خروجی آماده .env برای Render"
+        description="کلیدهای فعلی هرگز نمایش داده نمی‌شوند. می‌توانید اتصال جدید را آزمایش کنید، به‌صورت لحظه‌ای روی سرور اعمال کنید، یا خروجی .env را برای Render کپی کنید."
       >
         <div className="mb-4 grid grid-cols-1 gap-3 md:grid-cols-3">
           <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950">
@@ -752,7 +752,7 @@ export function SettingsView({ adminEmail, onSettingsSaved, onApiBaseUrlChanged 
               className="inline-flex items-center gap-2 rounded-lg border border-teal-200 bg-teal-50 px-4 py-2 text-xs font-medium text-teal-800 hover:bg-teal-100 dark:border-teal-900 dark:bg-teal-950/40 dark:text-teal-200"
             >
               <Copy className="h-3.5 w-3.5" />
-              <span>{copiedEnv ? 'کپی شد' : 'کپی خروجی .env برای Back4app'}</span>
+              <span>{copiedEnv ? 'کپی شد' : 'کپی خروجی .env برای Render'}</span>
             </button>
           </div>
         </div>
@@ -782,11 +782,11 @@ export function SettingsView({ adminEmail, onSettingsSaved, onApiBaseUrlChanged 
         </div>
 
         <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50/80 p-4 text-xs leading-relaxed text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
-          دیسک کانتینر Back4app موقتی است. «اعمال لحظه‌ای» فقط تا وقتی همین فرایند سرور زنده است باقی می‌ماند. اگر کانتینر
-          ری‌استارت شود، سرور دوباره از Environment Variables خود Back4app می‌خواند. برای ماندگار شدن اتصال جدید، خروجی
+          دیسک سرویس Render موقتی است. «اعمال لحظه‌ای» فقط تا وقتی همین فرایند سرور زنده است باقی می‌ماند. اگر سرویس
+          ری‌استارت شود، سرور دوباره از Environment Variables خود Render می‌خواند. برای ماندگار شدن اتصال جدید، خروجی
           <span className="ltr-inline font-mono"> .env </span>
-          را کپی کنید و در Back4app با دکمه Paste .env ذخیره کنید. کلیدهایی که مرورگر در اختیار ندارد با مقدار جایگزین امن پر
-          می‌شوند و باید قبل از Paste با مقدار واقعی عوض شوند.
+          را کپی کنید و در داشبورد Render در بخش Environment Variables ذخیره کنید. کلیدهایی که مرورگر در اختیار ندارد با مقدار جایگزین امن پر
+          می‌شوند و باید قبل از ذخیره با مقدار واقعی عوض شوند.
         </div>
       </Card>
     </div>

@@ -1,5 +1,5 @@
 # Multi-stage Dockerfile for HesabYar Admin (Vite React + Express)
-# Optimized for Back4app Containers. Lockfile is bun.lock; production starts with Node.
+# Optimized for Render web services. Lockfile is bun.lock; production starts with Node.
 
 # -----------------------------------------------------------------------------
 # Stage 1: Install dependencies and compile frontend + bundled Express server
@@ -45,7 +45,7 @@ COPY package.json ./
 # Official Node image provides an unprivileged `node` user
 USER node
 
-# Back4app injects PORT dynamically; 3000 is the default fallback
+# Render injects PORT dynamically; 3000 is the default fallback
 EXPOSE 3000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \

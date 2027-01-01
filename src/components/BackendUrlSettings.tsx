@@ -163,7 +163,7 @@ export function BackendUrlSettings({
 
       <label className="block">
         <span className="mb-1.5 block text-[11px] font-medium text-slate-600 dark:text-slate-300">
-          آدرس جدید سرور Back4app
+          آدرس جدید سرور Render
         </span>
         <input
           type="url"
@@ -173,7 +173,7 @@ export function BackendUrlSettings({
           spellCheck={false}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
-          placeholder="https://your-app.back4app.io"
+          placeholder="https://hesabyar-admin-api.onrender.com"
           className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-left font-mono text-xs text-slate-900 outline-none transition-colors focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
         />
       </label>
@@ -239,10 +239,10 @@ export function BackendUrlSettings({
         </div>
         <div>
           <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-            آدرس سرور بک‌اند (Back4app)
+            آدرس سرور بک‌اند (Render)
           </h2>
           <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-            اگر Back4app آدرس کانتینر را عوض کرد، لینک جدید را همین‌جا وارد کنید. نیازی به ویرایش متغیر
+            اگر آدرس سرویس Render تغییر کرد، لینک جدید را همین‌جا وارد کنید. نیازی به ویرایش متغیر
             VITE_API_BASE_URL در GitHub Actions یا ساخت دوباره GitHub Pages نیست. این مقدار فقط در مرورگر شما ذخیره
             می‌شود.
           </p>
