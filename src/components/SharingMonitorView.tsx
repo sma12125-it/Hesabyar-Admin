@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -97,11 +97,12 @@ export function SharingMonitorView({ onSelectUser }: SharingMonitorViewProps) {
   const initialSharingPath = '/api/admin/sharing?search=&kind=all&section=all&page=1&limit=25';
   const cachedInitial = peekAdminCache<SharingMonitorResponse>(initialSharingPath);
   const [data, setData] = useState<SharingMonitorResponse | null>(() => cachedInitial);
-  const [counts, setCounts] = useState<SharingCounts>(() =>
+  const countsRef = useRef<SharingCounts>(
     cachedInitial
       ? resolveSharingCounts(cachedInitial, { all: 0, assets: 0, dong: 0 })
       : { all: 0, assets: 0, dong: 0 }
   );
+  const requestSeq = useRef(0);
   const [loading, setLoading] = useState(() => !cachedInitial);
   const [error, setError] = useState<string | null>(null);
 
@@ -125,13 +126,15 @@ export function SharingMonitorView({ onSelectUser }: SharingMonitorViewProps) {
     return () => window.clearTimeout(t);
   }, [searchInput]);
 
-  const applyResponse = useCallback((res: SharingMonitorResponse) => {
+  const applyResponse = useCallback((res: SharingMonitorResponse, seq: number) => {
+    if (seq !== requestSeq.current) return;
+    countsRef.current = resolveSharingCounts(res, countsRef.current);
     setData(res);
-    setCounts((prev) => resolveSharingCounts(res, prev));
     setLoading(false);
   }, []);
 
   const load = useCallback(async (fresh = false) => {
+    const seq = ++requestSeq.current;
     setError(null);
     const qs = new URLSearchParams({
       search,
@@ -143,13 +146,14 @@ export function SharingMonitorView({ onSelectUser }: SharingMonitorViewProps) {
     try {
       const res = await apiGetSwr<SharingMonitorResponse>(`/api/admin/sharing?${qs.toString()}`, {
         fresh,
-        onCache: applyResponse,
+        onCache: (cached) => applyResponse(cached, seq),
       });
-      applyResponse(res);
+      applyResponse(res, seq);
     } catch (err) {
+      if (seq !== requestSeq.current) return;
       setError(err instanceof ApiError ? err.message : 'خطا در دریافت داده‌های اشتراک‌گذاری');
     } finally {
-      setLoading(false);
+      if (seq === requestSeq.current) setLoading(false);
     }
   }, [search, kind, page, section, applyResponse]);
 
@@ -197,6 +201,7 @@ export function SharingMonitorView({ onSelectUser }: SharingMonitorViewProps) {
     () => (data ? resolveSharingItems(data, section) : []),
     [data, section]
   );
+  const counts = data ? resolveSharingCounts(data, countsRef.current) : countsRef.current;
 
   return (
     <div className="min-w-0 space-y-3">
