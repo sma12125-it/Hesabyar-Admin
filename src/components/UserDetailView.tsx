@@ -40,6 +40,7 @@ import { StatusPill, UserAvatar } from './ui/UserAvatar';
 interface UserDetailViewProps {
   userId: string;
   smtpConfigured: boolean;
+  backLabel?: string;
   onBack: () => void;
   onUserDeleted: () => void;
 }
@@ -115,6 +116,7 @@ type ActiveModal =
 export function UserDetailView({
   userId,
   smtpConfigured,
+  backLabel = 'بازگشت',
   onBack,
   onUserDeleted,
 }: UserDetailViewProps) {
@@ -329,7 +331,7 @@ export function UserDetailView({
           className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
         >
           <ArrowRight className="h-4 w-4" />
-          <span>بازگشت به فهرست کاربران</span>
+          <span>{backLabel}</span>
         </button>
         <div className="rounded-xl border border-rose-200 bg-rose-50/70 p-6 text-center dark:border-rose-900/60 dark:bg-rose-950/30">
           <p className="text-sm text-rose-800 dark:text-rose-200">
@@ -356,7 +358,7 @@ export function UserDetailView({
           className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 transition-colors hover:text-indigo-700 dark:text-slate-400 dark:hover:text-indigo-300"
         >
           <ArrowRight className="h-4 w-4" />
-          <span>بازگشت</span>
+          <span>{backLabel}</span>
         </button>
         <button
           type="button"

@@ -199,32 +199,64 @@ export interface UserDetailResponse {
   auditTableMissing: boolean;
 }
 
+export interface SharingAssetItem {
+  id: string;
+  ownerId: string | null;
+  ownerHandle: string | null;
+  ownerDisplayName: string | null;
+  granteeId: string | null;
+  granteeHandle: string | null;
+  granteeDisplayName: string | null;
+  kind: string;
+  localId: string | null;
+  displayName: string | null;
+  updatedAt: string | null;
+}
+
+export interface SharingDongItem {
+  id: string;
+  title: string | null;
+  ownerId: string | null;
+  ownerHandle: string | null;
+  ownerDisplayName: string | null;
+  memberCount: number;
+  updatedAt: string | null;
+}
+
+export type SharingMonitorItem =
+  | ({ type: 'asset' } & SharingAssetItem)
+  | ({ type: 'dong' } & SharingDongItem);
+
 export interface SharingMonitorResponse {
-  sharedAssets: Array<{
-    id: string;
-    ownerId: string | null;
-    ownerHandle: string | null;
-    ownerDisplayName: string | null;
-    granteeId: string | null;
-    granteeHandle: string | null;
-    granteeDisplayName: string | null;
-    kind: string;
-    localId: string | null;
-    displayName: string | null;
-    updatedAt: string | null;
-  }>;
+  section?: 'all' | 'assets' | 'dong';
+  items?: SharingMonitorItem[];
+  sharedAssets: SharingAssetItem[];
   pagination: PaginationMeta;
   availableKinds: string[];
-  dongEvents: Array<{
-    id: string;
-    title: string | null;
-    ownerId: string | null;
-    ownerHandle: string | null;
-    ownerDisplayName: string | null;
-    memberCount: number;
-    updatedAt: string | null;
-  }>;
+  dongEvents: SharingDongItem[];
+  totals?: {
+    all: number;
+    assets: number;
+    dong: number;
+  };
   warnings: string[];
+}
+
+export interface UserActivityItem {
+  id: string;
+  action: string;
+  occurredAt: string;
+  userId: string | null;
+  email: string | null;
+  displayName: string | null;
+  source: 'auth_user' | 'auth_audit' | 'snapshot' | 'snapshot_history';
+}
+
+export interface UserActivityResponse {
+  items: UserActivityItem[];
+  pagination: PaginationMeta;
+  warnings: string[];
+  authAuditAvailable: boolean;
 }
 
 export interface AuditLogsResponse {

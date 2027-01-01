@@ -14,6 +14,7 @@ import {
   HANDLE_REGEX,
 } from '../privacy.ts';
 import { writeAuditLog } from '../audit.ts';
+import { buildUserActivityTimeline } from '../userActivity.ts';
 import { sendPersianPasswordResetEmail } from '../mailer.ts';
 import {
   buildCacheKey,
@@ -35,6 +36,7 @@ const CACHEABLE_GET_PATHS = new Set([
   '/users',
   '/sharing',
   '/audit-logs',
+  '/audit/user-activity',
   '/system-health',
   '/settings',
 ]);
@@ -158,8 +160,18 @@ const deleteUserSchema = z.object({
 const sharingQuerySchema = z.object({
   search: z.string().trim().max(120).optional().default(''),
   kind: z.string().trim().max(40).optional().default('all'),
+  section: z.enum(['all', 'assets', 'dong']).optional().default('all'),
   page: z.coerce.number().int().min(1).max(1000).optional().default(1),
   limit: z.coerce.number().int().min(5).max(100).optional().default(25),
+});
+
+const userActivityQuerySchema = z.object({
+  search: z.string().trim().max(120).optional().default(''),
+  action: z.string().trim().max(80).optional().default('all'),
+  from: z.string().trim().max(40).optional().default(''),
+  to: z.string().trim().max(40).optional().default(''),
+  page: z.coerce.number().int().min(1).max(1000).optional().default(1),
+  limit: z.coerce.number().int().min(10).max(100).optional().default(30),
 });
 
 const auditQuerySchema = z.object({
@@ -1305,7 +1317,7 @@ router.get('/sharing', async (req, res) => {
     return;
   }
 
-  const { search, kind, page, limit } = parsed.data;
+  const { search, kind, section, page, limit } = parsed.data;
   const normalizedSearch = search.toLowerCase();
 
   try {
@@ -1390,11 +1402,6 @@ router.get('/sharing', async (req, res) => {
       );
     }
 
-    const totalShares = mappedShares.length;
-    const totalPages = Math.max(1, Math.ceil(totalShares / limit));
-    const safePage = Math.min(page, totalPages);
-    const pagedShares = mappedShares.slice((safePage - 1) * limit, safePage * limit);
-
     // Count members per dong event safely
     const memberCountMap = new Map<string, number>();
     if (!accessRes.error && Array.isArray(accessRes.data)) {
@@ -1451,16 +1458,52 @@ router.get('/sharing', async (req, res) => {
       );
     }
 
+    type SharingItem =
+      | ({ type: 'asset' } & (typeof mappedShares)[number])
+      | ({ type: 'dong' } & (typeof mappedDongs)[number]);
+
+    const unified: SharingItem[] = [
+      ...mappedShares.map((share) => ({ type: 'asset' as const, ...share })),
+      ...mappedDongs.map((dong) => ({ type: 'dong' as const, ...dong })),
+    ].sort((a, b) => {
+      const aTs = a.updatedAt ? new Date(a.updatedAt).getTime() : 0;
+      const bTs = b.updatedAt ? new Date(b.updatedAt).getTime() : 0;
+      return bTs - aTs;
+    });
+
+    const visibleItems =
+      section === 'assets'
+        ? unified.filter((item) => item.type === 'asset')
+        : section === 'dong'
+          ? unified.filter((item) => item.type === 'dong')
+          : unified;
+
+    const total = visibleItems.length;
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const safePage = Math.min(page, totalPages);
+    const pagedItems = visibleItems.slice((safePage - 1) * limit, safePage * limit);
+    const pagedShares = mappedShares.slice(
+      section === 'assets' ? (safePage - 1) * limit : 0,
+      section === 'assets' ? safePage * limit : mappedShares.length
+    );
+
     res.json({
-      sharedAssets: pagedShares,
+      section,
+      items: pagedItems,
+      sharedAssets: section === 'dong' ? [] : pagedShares,
       pagination: {
         page: safePage,
         limit,
-        total: totalShares,
+        total,
         totalPages,
       },
       availableKinds,
-      dongEvents: mappedDongs,
+      dongEvents: section === 'assets' ? [] : mappedDongs,
+      totals: {
+        all: unified.length,
+        assets: mappedShares.length,
+        dong: mappedDongs.length,
+      },
       warnings,
     });
   } catch (err) {
@@ -1531,8 +1574,29 @@ router.delete('/sharing/assets/:assetId', async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
-// 6. Admin Audit Logs
+// 6. Admin Audit Logs + User Activity
 // ---------------------------------------------------------------------------
+router.get('/audit/user-activity', async (req, res) => {
+  const parsed = userActivityQuerySchema.safeParse(req.query);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'پارامترهای فیلتر اقدامات کاربران نامعتبر است.' });
+    return;
+  }
+
+  try {
+    const fresh = wantsFreshData(req.query as Record<string, unknown>, req.headers['cache-control']);
+    const result = await buildUserActivityTimeline({
+      ...parsed.data,
+      fresh,
+    });
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'خطا در دریافت اقدامات کاربران',
+    });
+  }
+});
+
 router.get('/audit-logs', async (req, res) => {
   const parsed = auditQuerySchema.safeParse(req.query);
   if (!parsed.success) {
