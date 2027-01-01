@@ -11,6 +11,7 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { BrandMark } from './BrandMark';
+import { BackendUrlSettings } from './BackendUrlSettings';
 import { apiRequest, ApiError } from '../lib/api';
 import type {
   AdminFactor,
@@ -25,6 +26,7 @@ interface LoginViewProps {
   staticHostError?: string | null;
   connectionError?: string | null;
   onRetryStatus?: () => void;
+  onApiBaseUrlChanged?: () => void;
   expiredMessage?: string | null;
   isDark: boolean;
   onToggleTheme: () => void;
@@ -37,6 +39,7 @@ export function LoginView({
   staticHostError,
   connectionError,
   onRetryStatus,
+  onApiBaseUrlChanged,
   expiredMessage,
   isDark,
   onToggleTheme,
@@ -48,6 +51,7 @@ export function LoginView({
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(expiredMessage || null);
+  const [serverUrlOpen, setServerUrlOpen] = useState(false);
 
   // MFA challenge step
   const [mfaPending, setMfaPending] = useState<{
@@ -186,6 +190,19 @@ export function LoginView({
                   <span>بررسی مجدد اتصال</span>
                 </button>
               )}
+              <div className="mt-3 rounded-lg border border-rose-200 bg-white/80 p-3 dark:border-rose-900/50 dark:bg-slate-950/40">
+                <p className="mb-2 text-[11px] font-medium text-rose-800 dark:text-rose-200">
+                  اگر Back4app آدرس جدیدی ساخته، لینک را اینجا وارد کنید تا بدون قفل شدن وارد شوید.
+                </p>
+                <BackendUrlSettings
+                  variant="compact"
+                  saveLabel="تست و ذخیره"
+                  onApplied={() => {
+                    setError(null);
+                    onApiBaseUrlChanged?.();
+                  }}
+                />
+              </div>
             </div>
           )}
 
@@ -197,7 +214,7 @@ export function LoginView({
               </div>
               <p className="mt-1.5 text-amber-800 dark:text-amber-300/90">{staticHostError}</p>
               <p className="mt-2 text-[11px] text-amber-800/90 dark:text-amber-300/80">
-                برای حفظ امنیت، کلید <span className="ltr-inline font-mono">SUPABASE_SERVICE_ROLE_KEY</span> و رمز SMTP هرگز نباید در GitHub Pages قرار بگیرند؛ سرور Express را روی یک میزبان Node.js اجرا کرده و فقط آدرس آن را در متغیر <span className="ltr-inline font-mono">VITE_API_BASE_URL</span> گیتهاب وارد کنید.
+                برای حفظ امنیت، کلید <span className="ltr-inline font-mono">SUPABASE_SERVICE_ROLE_KEY</span> و رمز SMTP هرگز نباید در GitHub Pages قرار بگیرند. آدرس عمومی سرور Express را همین‌جا وارد کنید؛ نیازی به ساخت دوباره GitHub Pages نیست.
               </p>
               {onRetryStatus && (
                 <button
@@ -210,6 +227,16 @@ export function LoginView({
                   <span>بررسی مجدد</span>
                 </button>
               )}
+              <div className="mt-3 rounded-lg border border-amber-200 bg-white/80 p-3 dark:border-amber-900/50 dark:bg-slate-950/40">
+                <BackendUrlSettings
+                  variant="compact"
+                  saveLabel="تست و ذخیره"
+                  onApplied={() => {
+                    setError(null);
+                    onApiBaseUrlChanged?.();
+                  }}
+                />
+              </div>
             </div>
           )}
 
@@ -396,6 +423,30 @@ export function LoginView({
               </div>
             </form>
           )}
+
+          {!connectionError && !staticHostError ? (
+            <div className="mt-5 border-t border-slate-200 pt-4 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setServerUrlOpen((open) => !open)}
+                className="text-[11px] font-medium text-slate-500 underline-offset-2 hover:text-slate-700 hover:underline dark:text-slate-400 dark:hover:text-slate-200"
+              >
+                {serverUrlOpen ? 'بستن تنظیم آدرس سرور' : 'تنظیم آدرس سرور'}
+              </button>
+              {serverUrlOpen ? (
+                <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950/60">
+                  <BackendUrlSettings
+                    variant="compact"
+                    saveLabel="تست و ذخیره"
+                    onApplied={() => {
+                      setError(null);
+                      onApiBaseUrlChanged?.();
+                    }}
+                  />
+                </div>
+              ) : null}
+            </div>
+          ) : null}
 
           <p className="mt-6 border-t border-slate-200 pt-4 text-center text-[11px] leading-relaxed text-slate-500 dark:border-slate-800 dark:text-slate-400">
             تمامی درخواست‌ها در سمت سرور اعتبارسنجی می‌شوند و نشست‌ها فقط در حافظه موقت مرورگر نگهداری می‌گردند.
