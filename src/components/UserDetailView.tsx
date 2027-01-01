@@ -103,6 +103,7 @@ function CompactField({
 
 type ActiveModal =
   | { kind: 'send-reset' }
+  | { kind: 'send-deletion-link' }
   | { kind: 'temp-password' }
   | { kind: 'confirm-email' }
   | { kind: 'sign-out' }
@@ -218,6 +219,17 @@ export function UserDetailView({
           title: res.message,
           description: res.warning,
         });
+        notifyAuditWarning(res.audit);
+        setModal(null);
+      } else if (modal.kind === 'send-deletion-link') {
+        const res = await apiRequest<{
+          message: string;
+          audit?: AuditWriteResult;
+        }>(`/api/admin/users/${userId}/send-deletion-link`, {
+          method: 'POST',
+          body: JSON.stringify({ reason }),
+        });
+        pushToast({ tone: 'success', title: res.message });
         notifyAuditWarning(res.audit);
         setModal(null);
       } else if (modal.kind === 'temp-password') {
@@ -401,6 +413,17 @@ export function UserDetailView({
                 onSelect: () => {
                   setModalError(null);
                   setModal({ kind: 'send-reset' });
+                },
+              },
+              {
+                id: 'delete-link',
+                label: 'ارسال لینک حذف حساب',
+                tone: 'danger',
+                hidden: !data.auth.email,
+                icon: <Trash2 className="h-3.5 w-3.5" />,
+                onSelect: () => {
+                  setModalError(null);
+                  setModal({ kind: 'send-deletion-link' });
                 },
               },
               {
@@ -961,6 +984,8 @@ export function UserDetailView({
         title={
           modal?.kind === 'send-reset'
             ? 'ارسال لینک بازیابی رمز عبور'
+            : modal?.kind === 'send-deletion-link'
+              ? 'ارسال لینک حذف حساب کاربری'
             : modal?.kind === 'temp-password'
               ? 'تولید و تنظیم رمز عبور موقت'
               : modal?.kind === 'confirm-email'
@@ -986,11 +1011,15 @@ export function UserDetailView({
             ? `نسخه #${modal.historyId} مربوط به ${formatFaDateTime(modal.savedAt)} جایگزین اسنپ‌شات فعلی کاربر می‌شود.`
             : modal?.kind === 'delete-user'
               ? 'این عملیات غیرقابل بازگشت است و حساب کاربری در Supabase Auth حذف خواهد شد.'
+              : modal?.kind === 'send-deletion-link'
+                ? `برای ${displayName} (${data.auth.email || data.auth.id}) ایمیل هشدار حذف دائمی حساب و لینک تأیید ارسال می‌شود. حساب تا وقتی کاربر لینک را تأیید نکند حذف نمی‌شود.`
               : `کاربر هدف: ${displayName} (${data.auth.email || data.auth.id})`
         }
         confirmLabel={
           modal?.kind === 'delete-user'
             ? 'حذف قطعی حساب'
+            : modal?.kind === 'send-deletion-link'
+              ? 'ارسال لینک حذف'
             : modal?.kind === 'ban'
               ? 'اعمال مسدودیت'
               : modal?.kind === 'revoke-share'
@@ -1001,6 +1030,7 @@ export function UserDetailView({
         }
         tone={
           modal?.kind === 'delete-user' ||
+          modal?.kind === 'send-deletion-link' ||
           modal?.kind === 'ban' ||
           modal?.kind === 'revoke-share'
             ? 'danger'

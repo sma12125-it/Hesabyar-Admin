@@ -270,6 +270,24 @@ export interface AuditLogsResponse {
   message?: string;
 }
 
+export type EmailTemplateButtonColor = 'teal' | 'rose' | 'indigo' | 'amber';
+
+export interface EmailTemplateRecord {
+  id: string;
+  key: string;
+  name: string;
+  description: string;
+  category: 'system' | 'custom';
+  enabled: boolean;
+  subject: string;
+  heading: string;
+  subtitle: string;
+  bodyText: string;
+  buttonText: string;
+  footerText: string;
+  buttonColor: EmailTemplateButtonColor;
+}
+
 export interface AdminSettingsResponse {
   appUrl: string;
   corsAllowedOrigins: string;
@@ -285,6 +303,8 @@ export interface AdminSettingsResponse {
   emailBodyText: string;
   emailButtonText: string;
   emailFooterText: string;
+  emailTemplates: EmailTemplateRecord[];
+  emailTemplatesColumnMissing: boolean;
   supabaseUrl: string;
   supabaseAnonKeyConfigured: boolean;
   supabaseServiceRoleKeyConfigured: boolean;

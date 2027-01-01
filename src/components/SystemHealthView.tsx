@@ -162,7 +162,9 @@ export function SystemHealthView() {
                         ? 'گزارش اقدامات ادمین'
                         : t.name === 'admin_settings'
                           ? 'تنظیمات پنل'
-                          : 'دسترس‌پذیر')}
+                          : t.name === 'account_deletion_tokens'
+                            ? 'توکن‌های حذف حساب'
+                            : 'دسترس‌پذیر')}
                   </p>
                 </div>
                 <StatusPill tone={t.accessible ? 'success' : !t.exists ? 'warning' : 'danger'}>

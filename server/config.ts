@@ -40,6 +40,7 @@ export interface PersistedSettingsSnapshot {
   emailBodyText?: string;
   emailButtonText?: string;
   emailFooterText?: string;
+  emailTemplates?: unknown;
 }
 
 export interface ServerConfigStatus {
@@ -151,6 +152,10 @@ export function getEmailTemplate(): EmailTemplateSettings {
   };
 }
 
+export function getPersistedEmailTemplatesRaw(): unknown {
+  return persistedSnapshot?.emailTemplates;
+}
+
 export function getConfigStatus(): ServerConfigStatus {
   const missingVars: string[] = [];
   if (!getSupabaseUrl()) missingVars.push('SUPABASE_URL');
@@ -211,6 +216,23 @@ export function getEffectiveAdminAllowedEmailsRaw(): string {
  * Prefers APP_URL, then a configured CORS_ALLOWED_ORIGINS entry.
  * Local development may fall back to localhost; production returns null if unset.
  */
+/**
+ * Public origin of this Express admin backend.
+ * Used for account-deletion confirmation links. Never trusts Host headers.
+ * Prefers ADMIN_PUBLIC_URL, then Render's RENDER_EXTERNAL_URL.
+ */
+export function getBackendPublicOrigin(): string | null {
+  const explicit = normalizeHttpUrl(envString('ADMIN_PUBLIC_URL'));
+  if (explicit) return explicit;
+  const renderUrl = normalizeHttpUrl(envString('RENDER_EXTERNAL_URL'));
+  if (renderUrl) return renderUrl;
+  if (process.env.NODE_ENV !== 'production') {
+    const port = (process.env.PORT || '3000').trim() || '3000';
+    return `http://localhost:${port}`;
+  }
+  return null;
+}
+
 export function getAppBaseUrl(): string | null {
   const appUrl = normalizeHttpUrl(getEffectiveAppUrl());
   if (appUrl) return appUrl;
@@ -226,6 +248,67 @@ export function getAppBaseUrl(): string | null {
   }
 
   return null;
+}
+
+export const HESABYAR_PAGES_ORIGIN = 'https://sma12125-it.github.io';
+export const HESABYAR_PAGES_APP_URL = 'https://sma12125-it.github.io/Hesabyar-new';
+
+function originOfHttpUrl(raw: string): string | null {
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return null;
+  }
+}
+
+export function isTrustedUserAppOrigin(origin: string): boolean {
+  const normalized = origin.trim().replace(/\/+$/, '');
+  if (!normalized) return false;
+  if (normalized === HESABYAR_PAGES_ORIGIN) return true;
+  if (getAllowedCorsOrigins().includes(normalized)) return true;
+  const appUrl = normalizeHttpUrl(getEffectiveAppUrl());
+  return Boolean(appUrl && originOfHttpUrl(appUrl) === normalized);
+}
+
+function appendDeleteAccountToken(baseUrl: string, rawToken: string): string {
+  const url = new URL(baseUrl);
+  url.searchParams.set('deleteAccountToken', rawToken);
+  return url.toString();
+}
+
+/**
+ * Builds the confirmation URL for a user-initiated deletion email.
+ * Only trusted app origins may receive the token in the query string.
+ */
+export function resolveSelfServiceDeletionConfirmUrl(params: {
+  appOrigin?: string | null;
+  appUrl?: string | null;
+  rawToken: string;
+}): string | null {
+  const appUrl = normalizeHttpUrl(params.appUrl);
+  if (appUrl) {
+    const origin = originOfHttpUrl(appUrl);
+    if (origin && isTrustedUserAppOrigin(origin)) {
+      return appendDeleteAccountToken(appUrl, params.rawToken);
+    }
+  }
+
+  const appOriginRaw = normalizeHttpUrl(params.appOrigin);
+  const appOrigin = appOriginRaw ? originOfHttpUrl(appOriginRaw) : null;
+  if (appOrigin && isTrustedUserAppOrigin(appOrigin)) {
+    if (appOrigin === HESABYAR_PAGES_ORIGIN) {
+      return appendDeleteAccountToken(HESABYAR_PAGES_APP_URL, params.rawToken);
+    }
+    const configuredApp = normalizeHttpUrl(getEffectiveAppUrl());
+    if (configuredApp && originOfHttpUrl(configuredApp) === appOrigin) {
+      return appendDeleteAccountToken(configuredApp, params.rawToken);
+    }
+    return appendDeleteAccountToken(`${appOrigin}/`, params.rawToken);
+  }
+
+  const backendOrigin = getBackendPublicOrigin();
+  if (!backendOrigin) return null;
+  return `${backendOrigin}/account-delete?token=${encodeURIComponent(params.rawToken)}`;
 }
 
 export function getAllowedCorsOrigins(): string[] {

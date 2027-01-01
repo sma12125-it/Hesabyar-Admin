@@ -9,6 +9,7 @@ import {
   LogOut,
   MailCheck,
   Search,
+  Trash2,
 } from 'lucide-react';
 import { ApiError, apiGetSwr, apiRequest, peekAdminCache } from '../lib/api';
 import { formatFaNumber, formatRelativeFa } from '../lib/format';
@@ -47,7 +48,7 @@ const SORT_OPTIONS: Array<{ value: UserSortBy; label: string }> = [
   { value: 'snapshot_updated_at', label: 'همگام‌سازی' },
 ];
 
-type QuickActionType = 'send-reset' | 'confirm-email' | 'sign-out' | 'ban' | 'unban';
+type QuickActionType = 'send-reset' | 'send-deletion-link' | 'confirm-email' | 'sign-out' | 'ban' | 'unban';
 
 function userStatus(user: UserDirectoryItem): { label: string; tone: 'success' | 'warning' | 'danger' } {
   if (user.isBanned) return { label: 'مسدود', tone: 'danger' };
@@ -154,6 +155,12 @@ export function UsersView({
           title: res.message,
           description: res.warning,
         });
+      } else if (type === 'send-deletion-link') {
+        const res = await apiRequest<{ message: string }>(
+          `/api/admin/users/${user.id}/send-deletion-link`,
+          { method: 'POST', body: JSON.stringify({ reason }) }
+        );
+        pushToast({ tone: 'success', title: res.message });
       } else if (type === 'confirm-email') {
         const res = await apiRequest<{ message: string }>(
           `/api/admin/users/${user.id}/confirm-email`,
@@ -336,6 +343,17 @@ export function UsersView({
                             },
                           },
                           {
+                            id: 'delete-link',
+                            label: 'ارسال لینک حذف حساب',
+                            tone: 'danger',
+                            hidden: !u.email,
+                            icon: <Trash2 className="h-3.5 w-3.5" />,
+                            onSelect: () => {
+                              setActionError(null);
+                              setQuickAction({ type: 'send-deletion-link', user: u });
+                            },
+                          },
+                          {
                             id: 'confirm',
                             label: 'تأیید دستی ایمیل',
                             hidden: u.isEmailConfirmed,
@@ -420,6 +438,8 @@ export function UsersView({
         title={
           quickAction?.type === 'send-reset'
             ? 'ارسال لینک بازیابی رمز عبور'
+            : quickAction?.type === 'send-deletion-link'
+              ? 'ارسال لینک حذف حساب کاربری'
             : quickAction?.type === 'confirm-email'
               ? 'تأیید دستی ایمیل کاربر'
               : quickAction?.type === 'sign-out'
@@ -429,18 +449,22 @@ export function UsersView({
                   : 'مسدودسازی حساب کاربر'
         }
         description={
-          quickAction
-            ? `کاربر هدف: ${quickAction.user.displayName || ''} (${quickAction.user.email || quickAction.user.id})`
-            : ''
+          quickAction?.type === 'send-deletion-link'
+            ? `برای ${quickAction.user.displayName || 'کاربر'} (${quickAction.user.email || quickAction.user.id}) ایمیل هشدار حذف دائمی حساب و لینک تأیید ارسال می‌شود. حساب تا وقتی کاربر لینک را تأیید نکند حذف نمی‌شود.`
+            : quickAction
+              ? `کاربر هدف: ${quickAction.user.displayName || ''} (${quickAction.user.email || quickAction.user.id})`
+              : ''
         }
         confirmLabel={
           quickAction?.type === 'ban'
             ? 'اعمال مسدودیت'
             : quickAction?.type === 'sign-out'
               ? 'لغو نشست‌ها'
-              : 'تأیید و اجرا'
+              : quickAction?.type === 'send-deletion-link'
+                ? 'ارسال لینک حذف'
+                : 'تأیید و اجرا'
         }
-        tone={quickAction?.type === 'ban' ? 'danger' : 'primary'}
+        tone={quickAction?.type === 'ban' || quickAction?.type === 'send-deletion-link' ? 'danger' : 'primary'}
         submitting={actionBusy}
         error={actionError}
         onClose={() => {
