@@ -21,6 +21,11 @@ export function formatFaNumber(value: number | null | undefined): string {
   return faNumber.format(value);
 }
 
+export function formatFaPercent(value: number | null | undefined, digits = 0): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return '—';
+  return `${faNumber.format(Number(value.toFixed(digits)))}٪`;
+}
+
 export function formatFaDateTime(value: string | null | undefined): string {
   if (!value) return 'ثبت نشده';
   const d = new Date(value);

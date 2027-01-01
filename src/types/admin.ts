@@ -40,6 +40,17 @@ export interface AuditLogRow {
   created_at: string;
 }
 
+export interface OverviewTrendPoint {
+  date: string;
+  count: number;
+}
+
+export interface OverviewBreakdownItem {
+  key: string;
+  label: string;
+  value: number;
+}
+
 export interface OverviewResponse {
   kpis: {
     totalUsers: number;
@@ -50,8 +61,15 @@ export interface OverviewResponse {
     bannedUsers: number;
     sharedAssetsCount: number | null;
     dongEventsCount: number | null;
+    mfaEnabledUsers?: number;
   };
-  signupTrend: Array<{ date: string; count: number }>;
+  signupTrend: OverviewTrendPoint[];
+  snapshotTrend?: OverviewTrendPoint[];
+  signInTrend?: OverviewTrendPoint[];
+  auditTrend?: OverviewTrendPoint[];
+  statusBreakdown?: OverviewBreakdownItem[];
+  activityBreakdown?: OverviewBreakdownItem[];
+  syncBreakdown?: OverviewBreakdownItem[];
   recentAuditLogs: AuditLogRow[];
   auditTableMissing: boolean;
   warnings: string[];

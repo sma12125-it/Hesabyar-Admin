@@ -127,6 +127,38 @@ function safeTimestamp(value?: string | null): number {
   return Number.isFinite(dt.getTime()) ? dt.getTime() : 0;
 }
 
+function utcDayKey(value?: string | null): string | null {
+  const ts = safeTimestamp(value);
+  if (!ts) return null;
+  return new Date(ts).toISOString().slice(0, 10);
+}
+
+function emptyDayBuckets(days = 30): Map<string, number> {
+  const buckets = new Map<string, number>();
+  const todayUtc = new Date();
+  todayUtc.setUTCHours(0, 0, 0, 0);
+  for (let i = days - 1; i >= 0; i--) {
+    const d = new Date(todayUtc.getTime() - i * 24 * 60 * 60 * 1000);
+    buckets.set(d.toISOString().slice(0, 10), 0);
+  }
+  return buckets;
+}
+
+function incrementDayBucket(buckets: Map<string, number>, value?: string | null): void {
+  const dayKey = utcDayKey(value);
+  if (dayKey && buckets.has(dayKey)) {
+    buckets.set(dayKey, (buckets.get(dayKey) || 0) + 1);
+  }
+}
+
+function bucketsToTrend(buckets: Map<string, number>): Array<{ date: string; count: number }> {
+  return Array.from(buckets.entries()).map(([date, count]) => ({ date, count }));
+}
+
+function userHasVerifiedMfa(user: { factors?: Array<{ status?: string | null }> | null }): boolean {
+  return Array.isArray(user.factors) && user.factors.some((factor) => factor.status === 'verified');
+}
+
 interface ProfileRow {
   user_id: string;
   first_name?: string | null;
@@ -146,7 +178,12 @@ interface ProfileRow {
 router.get('/overview', async (_req, res) => {
   try {
     const admin = getAdminClient();
-    const [users, snapshotsRes, sharedCountRes, dongCountRes, auditRes] = await Promise.all([
+    const rangeStart = new Date();
+    rangeStart.setUTCHours(0, 0, 0, 0);
+    rangeStart.setUTCDate(rangeStart.getUTCDate() - 29);
+    const rangeStartIso = rangeStart.toISOString();
+
+    const [users, snapshotsRes, sharedCountRes, dongCountRes, auditRes, auditTrendRes] = await Promise.all([
       listAllAuthUsers(),
       admin.from('snapshots').select('user_id, updated_at'),
       admin.from('shared_assets').select('id', { count: 'exact', head: true }),
@@ -156,6 +193,12 @@ router.get('/overview', async (_req, res) => {
         .select('id, admin_email, action, target_user_id, details, created_at')
         .order('created_at', { ascending: false })
         .limit(8),
+      admin
+        .from('admin_audit_logs')
+        .select('created_at')
+        .gte('created_at', rangeStartIso)
+        .order('created_at', { ascending: true })
+        .limit(5000),
     ]);
 
     const now = Date.now();
@@ -166,32 +209,44 @@ router.get('/overview', async (_req, res) => {
     let active30d = 0;
     let unconfirmedEmails = 0;
     let bannedUsers = 0;
+    let confirmedActive = 0;
+    let unconfirmedActive = 0;
+    let mfaEnabledUsers = 0;
 
-    const signupBuckets = new Map<string, number>();
-    const todayUtc = new Date();
-    todayUtc.setUTCHours(0, 0, 0, 0);
-    for (let i = 29; i >= 0; i--) {
-      const d = new Date(todayUtc.getTime() - i * 24 * 60 * 60 * 1000);
-      signupBuckets.set(d.toISOString().slice(0, 10), 0);
-    }
+    const signupBuckets = emptyDayBuckets(30);
+    const signInBuckets = emptyDayBuckets(30);
+    const snapshotBuckets = emptyDayBuckets(30);
+    const auditBuckets = emptyDayBuckets(30);
 
     for (const u of users) {
       const lastSignIn = safeTimestamp(u.last_sign_in_at);
       if (lastSignIn > 0 && now - lastSignIn <= ms7d) active7d++;
       if (lastSignIn > 0 && now - lastSignIn <= ms30d) active30d++;
+      const banned = isUserCurrentlyBanned(u.banned_until);
       if (!u.email_confirmed_at) unconfirmedEmails++;
-      if (isUserCurrentlyBanned(u.banned_until)) bannedUsers++;
+      if (banned) bannedUsers++;
+      else if (!u.email_confirmed_at) unconfirmedActive++;
+      else confirmedActive++;
+      if (userHasVerifiedMfa(u)) mfaEnabledUsers++;
 
-      if (u.created_at) {
-        const dayKey = new Date(u.created_at).toISOString().slice(0, 10);
-        if (signupBuckets.has(dayKey)) {
-          signupBuckets.set(dayKey, (signupBuckets.get(dayKey) || 0) + 1);
-        }
-      }
+      incrementDayBucket(signupBuckets, u.created_at);
+      incrementDayBucket(signInBuckets, u.last_sign_in_at);
     }
 
     const syncedUsers =
       !snapshotsRes.error && Array.isArray(snapshotsRes.data) ? snapshotsRes.data.length : 0;
+
+    if (!snapshotsRes.error && Array.isArray(snapshotsRes.data)) {
+      for (const row of snapshotsRes.data as Array<{ updated_at?: string | null }>) {
+        incrementDayBucket(snapshotBuckets, row.updated_at);
+      }
+    }
+
+    if (!auditTrendRes.error && Array.isArray(auditTrendRes.data)) {
+      for (const row of auditTrendRes.data as Array<{ created_at?: string | null }>) {
+        incrementDayBucket(auditBuckets, row.created_at);
+      }
+    }
 
     const warnings: string[] = [];
     if (snapshotsRes.error) {
@@ -223,6 +278,9 @@ router.get('/overview', async (_req, res) => {
       );
     }
 
+    const unsyncedUsers = Math.max(0, users.length - syncedUsers);
+    const active30dOnly = Math.max(0, active30d - active7d);
+    const inactiveUsers = Math.max(0, users.length - active30d);
     res.json({
       kpis: {
         totalUsers: users.length,
@@ -233,11 +291,26 @@ router.get('/overview', async (_req, res) => {
         bannedUsers,
         sharedAssetsCount: sharedCountRes.error ? null : (sharedCountRes.count ?? 0),
         dongEventsCount: dongCountRes.error ? null : (dongCountRes.count ?? 0),
+        mfaEnabledUsers,
       },
-      signupTrend: Array.from(signupBuckets.entries()).map(([date, count]) => ({
-        date,
-        count,
-      })),
+      signupTrend: bucketsToTrend(signupBuckets),
+      snapshotTrend: bucketsToTrend(snapshotBuckets),
+      signInTrend: bucketsToTrend(signInBuckets),
+      auditTrend: auditTrendRes.error ? [] : bucketsToTrend(auditBuckets),
+      statusBreakdown: [
+        { key: 'confirmed', label: 'تأییدشده و آزاد', value: confirmedActive },
+        { key: 'unconfirmed', label: 'ایمیل تأییدنشده', value: unconfirmedActive },
+        { key: 'banned', label: 'مسدودشده', value: bannedUsers },
+      ],
+      activityBreakdown: [
+        { key: 'active7d', label: 'فعال ۷ روز', value: active7d },
+        { key: 'active30d', label: 'فعال ۸ تا ۳۰ روز', value: active30dOnly },
+        { key: 'inactive', label: 'غیرفعال بیش از ۳۰ روز', value: inactiveUsers },
+      ],
+      syncBreakdown: [
+        { key: 'synced', label: 'همگام‌شده', value: syncedUsers },
+        { key: 'unsynced', label: 'بدون اسنپ‌شات', value: unsyncedUsers },
+      ],
       recentAuditLogs: auditRes.error ? [] : auditRes.data || [],
       auditTableMissing: auditMissing,
       warnings,

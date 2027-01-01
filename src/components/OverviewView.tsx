@@ -1,27 +1,24 @@
 import { useCallback, useEffect, useState } from 'react';
-import {
-  AlertTriangle,
-  RefreshCw,
-  ArrowLeft,
-} from 'lucide-react';
-import {
-  Area,
-  AreaChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
+import { AlertTriangle, RefreshCw, ArrowLeft } from 'lucide-react';
 import { apiRequest, ApiError } from '../lib/api';
 import {
   formatFaDateTime,
   formatFaNumber,
-  formatShortChartDay,
+  formatFaPercent,
   getAuditActionLabel,
   shortenId,
 } from '../lib/format';
+import { resolveOverviewCharts } from '../lib/overviewFallback';
 import type { OverviewResponse } from '../types/admin';
+import {
+  ActivityBarChart,
+  AuditTrendChart,
+  BreakdownDonutChart,
+  ChartCard,
+  CombinedActivityChart,
+  TrendAreaChart,
+} from './dashboard/OverviewCharts';
+import { getChartTheme } from './dashboard/chartTheme';
 
 interface OverviewViewProps {
   isDark: boolean;
@@ -59,16 +56,16 @@ export function OverviewView({
 
   if (loading) {
     return (
-      <div className="space-y-6">
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="space-y-4 sm:space-y-6">
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-4">
           {Array.from({ length: 8 }).map((_, i) => (
             <div
               key={i}
-              className="h-24 animate-pulse rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
+              className="h-[4.75rem] animate-pulse rounded-xl border border-slate-200 bg-white sm:h-24 dark:border-slate-800 dark:bg-slate-900"
             />
           ))}
         </div>
-        <div className="h-72 animate-pulse rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900" />
+        <div className="h-56 animate-pulse rounded-xl border border-slate-200 bg-white sm:h-72 dark:border-slate-800 dark:bg-slate-900" />
       </div>
     );
   }
@@ -105,57 +102,60 @@ export function OverviewView({
       onClick: () => onNavigateUsers('all'),
     },
     {
-      label: 'فعال (۷ روز گذشته)',
+      label: 'فعال ۷ روز',
       value: data.kpis.active7d,
       note: 'ورود در هفته اخیر',
       tone: 'accent',
     },
     {
-      label: 'فعال (۳۰ روز گذشته)',
+      label: 'فعال ۳۰ روز',
       value: data.kpis.active30d,
       note: 'ورود در ماه اخیر',
     },
     {
-      label: 'متصل به همگام‌سازی ابری',
+      label: 'همگام‌سازی ابری',
       value: data.kpis.syncedUsers,
       note: 'دارای اسنپ‌شات ابری',
       onClick: () => onNavigateUsers('synced'),
     },
     {
-      label: 'ایمیل‌های تأییدنشده',
+      label: 'ایمیل تأییدنشده',
       value: data.kpis.unconfirmedEmails,
       note: 'نیازمند بررسی یا تأیید',
       tone: data.kpis.unconfirmedEmails > 0 ? 'warning' : 'default',
       onClick: () => onNavigateUsers('unconfirmed'),
     },
     {
-      label: 'حساب‌های مسدودشده',
+      label: 'حساب مسدود',
       value: data.kpis.bannedUsers,
       note: 'دارای محدودیت دسترسی',
       tone: data.kpis.bannedUsers > 0 ? 'danger' : 'default',
       onClick: () => onNavigateUsers('banned'),
     },
     {
-      label: 'اشتراک‌گذاری‌های فعال',
+      label: 'اشتراک فعال',
       value: data.kpis.sharedAssetsCount,
       note: 'رکوردهای shared_assets',
     },
     {
-      label: 'رویدادهای دونگ',
+      label: 'رویداد دونگ',
       value: data.kpis.dongEventsCount,
       note: 'رکوردهای dong_events',
     },
   ];
 
-  const chartStroke = isDark ? '#2dd4bf' : '#0f766e';
-  const gridStroke = isDark ? '#1e293b' : '#e2e8f0';
-  const tickColor = isDark ? '#94a3b8' : '#64748b';
+  const charts = resolveOverviewCharts(data);
+  const theme = getChartTheme(isDark);
+  const syncRate =
+    data.kpis.totalUsers > 0 ? (data.kpis.syncedUsers / data.kpis.totalUsers) * 100 : 0;
+  const activeRate =
+    data.kpis.totalUsers > 0 ? (data.kpis.active7d / data.kpis.totalUsers) * 100 : 0;
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-4 sm:space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">داشبورد خلاصه</h1>
+        <div className="min-w-0">
+          <h1 className="text-lg font-bold text-slate-900 sm:text-xl dark:text-slate-100">داشبورد خلاصه</h1>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
             نمای کلی کاربران، وضعیت همگام‌سازی ابری و آخرین فعالیت‌های پشتیبانی
           </p>
@@ -163,7 +163,7 @@ export function OverviewView({
         <button
           type="button"
           onClick={load}
-          className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap"
+          className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 sm:px-3.5 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap"
         >
           <RefreshCw className="h-3.5 w-3.5" />
           <span>بروزرسانی</span>
@@ -171,7 +171,7 @@ export function OverviewView({
       </div>
 
       {data.warnings.length > 0 && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50/75 p-4 dark:border-amber-900/60 dark:bg-amber-950/25">
+        <div className="rounded-xl border border-amber-200 bg-amber-50/75 p-3.5 sm:p-4 dark:border-amber-900/60 dark:bg-amber-950/25">
           <div className="flex items-center gap-2 text-xs font-semibold text-amber-800 dark:text-amber-300">
             <AlertTriangle className="h-4 w-4 shrink-0" />
             <span>توجه در اتصال به برخی جداول</span>
@@ -184,7 +184,7 @@ export function OverviewView({
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-4">
         {kpiCards.map((card) => {
           const valColor =
             card.tone === 'danger'
@@ -197,13 +197,13 @@ export function OverviewView({
 
           const content = (
             <>
-              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              <span className="block truncate text-[11px] font-medium text-slate-500 sm:text-xs dark:text-slate-400">
                 {card.label}
               </span>
-              <span className={`mt-2 block text-2xl font-bold tabular-nums ${valColor}`}>
+              <span className={`mt-1 block text-xl font-bold tabular-nums sm:mt-2 sm:text-2xl ${valColor}`}>
                 {formatFaNumber(card.value)}
               </span>
-              <span className="mt-1 block text-[11px] text-slate-500 dark:text-slate-400">
+              <span className="mt-1 hidden text-[11px] text-slate-500 sm:block dark:text-slate-400">
                 {card.note}
               </span>
             </>
@@ -214,14 +214,14 @@ export function OverviewView({
               key={card.label}
               type="button"
               onClick={card.onClick}
-              className="rounded-xl border border-slate-200 bg-white p-4 text-right transition-colors hover:border-teal-600/50 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-teal-500/50"
+              className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 text-right transition-colors hover:border-teal-600/50 sm:p-4 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-teal-500/50"
             >
               {content}
             </button>
           ) : (
             <div
               key={card.label}
-              className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
+              className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 sm:p-4 dark:border-slate-800 dark:bg-slate-900"
             >
               {content}
             </div>
@@ -229,72 +229,78 @@ export function OverviewView({
         })}
       </div>
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-        <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 xl:col-span-2">
-          <div className="mb-4 flex items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                روند ثبت‌نام کاربران جدید (۳۰ روز گذشته)
-              </h2>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                تعداد حساب‌های جدید ایجادشده در هر روز (بر اساس UTC)
-              </p>
-            </div>
-          </div>
-          <div className="h-64 w-full" dir="ltr">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart
-                data={data.signupTrend}
-                margin={{ top: 8, right: 12, left: -12, bottom: 0 }}
-              >
-                <defs>
-                  <linearGradient id="hySignupFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor={chartStroke} stopOpacity={0.22} />
-                    <stop offset="95%" stopColor={chartStroke} stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
-                <XAxis
-                  dataKey="date"
-                  tickFormatter={(v) => formatShortChartDay(String(v))}
-                  tick={{ fill: tickColor, fontSize: 11 }}
-                  axisLine={{ stroke: gridStroke }}
-                  tickLine={false}
-                  minTickGap={24}
-                />
-                <YAxis
-                  allowDecimals={false}
-                  tick={{ fill: tickColor, fontSize: 11 }}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: isDark ? '#0f172a' : '#ffffff',
-                    borderColor: isDark ? '#334155' : '#e2e8f0',
-                    borderRadius: '10px',
-                    fontSize: '12px',
-                    direction: 'rtl',
-                    textAlign: 'right',
-                  }}
-                  labelFormatter={(label) => formatShortChartDay(String(label))}
-                  formatter={(value) => [formatFaNumber(Number(value)), 'ثبت‌نام جدید']}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="count"
-                  stroke={chartStroke}
-                  strokeWidth={2}
-                  fillOpacity={1}
-                  fill="url(#hySignupFill)"
-                />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-        </section>
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4">
+        <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 sm:p-4 dark:border-slate-800 dark:bg-slate-900">
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">نرخ فعالیت ۷ روز</p>
+          <p className="mt-1 text-lg font-bold tabular-nums text-teal-700 sm:text-xl dark:text-teal-400">
+            {formatFaPercent(activeRate, 1)}
+          </p>
+        </div>
+        <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 sm:p-4 dark:border-slate-800 dark:bg-slate-900">
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">پوشش همگام‌سازی</p>
+          <p className="mt-1 text-lg font-bold tabular-nums text-sky-700 sm:text-xl dark:text-sky-400">
+            {formatFaPercent(syncRate, 1)}
+          </p>
+        </div>
+        <div className="col-span-2 min-w-0 rounded-xl border border-slate-200 bg-white p-3 sm:col-span-1 sm:p-4 dark:border-slate-800 dark:bg-slate-900">
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">کاربران با MFA</p>
+          <p className="mt-1 text-lg font-bold tabular-nums text-slate-900 sm:text-xl dark:text-slate-100">
+            {formatFaNumber(data.kpis.mfaEnabledUsers ?? 0)}
+          </p>
+        </div>
+      </div>
 
-        <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-          <div className="mb-4 flex items-center justify-between gap-2">
+      <ChartCard
+        title="روند فعالیت ۳۰ روز گذشته"
+        description="ثبت‌نام جدید، به‌روزرسانی اسنپ‌شات ابری و آخرین ورود کاربران در هر روز (UTC)"
+      >
+        <CombinedActivityChart
+          isDark={isDark}
+          signupTrend={data.signupTrend}
+          snapshotTrend={charts.snapshotTrend}
+          signInTrend={charts.signInTrend}
+        />
+      </ChartCard>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
+        <ChartCard title="وضعیت حساب‌ها" description="ترکیب تأیید ایمیل و مسدودیت">
+          <BreakdownDonutChart
+            isDark={isDark}
+            data={charts.statusBreakdown}
+            colors={[theme.emerald, theme.amber, theme.rose]}
+          />
+        </ChartCard>
+        <ChartCard title="فعالیت ورود" description="کاربران فعال در ۷ روز، ۳۰ روز و غیرفعال">
+          <ActivityBarChart
+            isDark={isDark}
+            data={charts.activityBreakdown}
+            colors={[theme.teal, theme.sky, theme.slate]}
+          />
+        </ChartCard>
+        <ChartCard
+          title="پوشش همگام‌سازی ابری"
+          description="سهم کاربران دارای اسنپ‌شات"
+          className="lg:col-span-2 xl:col-span-1"
+        >
+          <BreakdownDonutChart
+            isDark={isDark}
+            data={charts.syncBreakdown}
+            colors={[theme.teal, theme.slate]}
+          />
+        </ChartCard>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+        <ChartCard
+          title="روند ثبت‌نام کاربران جدید"
+          description="تعداد حساب‌های جدید ایجادشده در هر روز"
+          className="xl:col-span-2"
+        >
+          <TrendAreaChart isDark={isDark} data={data.signupTrend} seriesLabel="ثبت‌نام جدید" />
+        </ChartCard>
+
+        <section className="min-w-0 rounded-xl border border-slate-200 bg-white p-3.5 sm:p-5 dark:border-slate-800 dark:bg-slate-900">
+          <div className="mb-3 flex items-center justify-between gap-2 sm:mb-4">
             <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               آخرین اقدامات ادمین
             </h2>
@@ -321,7 +327,7 @@ export function OverviewView({
               {data.recentAuditLogs.map((log) => (
                 <div key={log.id} className="py-2.5 first:pt-0 last:pb-0">
                   <div className="flex items-start justify-between gap-2">
-                    <span className="text-xs font-medium text-slate-900 dark:text-slate-100">
+                    <span className="min-w-0 text-xs font-medium text-slate-900 dark:text-slate-100">
                       {getAuditActionLabel(log.action)}
                     </span>
                     <span className="shrink-0 text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
@@ -329,7 +335,7 @@ export function OverviewView({
                     </span>
                   </div>
                   <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                    <span className="ltr-inline font-mono">{log.admin_email}</span>
+                    <span className="ltr-inline max-w-full truncate font-mono">{log.admin_email}</span>
                     {log.target_user_id && (
                       <>
                         <span aria-hidden="true">·</span>
@@ -348,6 +354,27 @@ export function OverviewView({
             </div>
           )}
         </section>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <ChartCard title="روند همگام‌سازی ابری" description="تعداد اسنپ‌شات‌های به‌روزشده در هر روز">
+          <TrendAreaChart
+            isDark={isDark}
+            data={charts.snapshotTrend}
+            seriesLabel="همگام‌سازی"
+            color={theme.sky}
+            heightClass="h-48 sm:h-56"
+          />
+        </ChartCard>
+        <ChartCard title="فعالیت اقدامات ادمین" description="تعداد گزارش‌های پشتیبانی ثبت‌شده در هر روز">
+          {data.auditTableMissing ? (
+            <p className="py-10 text-center text-xs text-amber-700 dark:text-amber-300">
+              برای نمایش این نمودار باید جدول تاریخچه اقدامات ایجاد شود.
+            </p>
+          ) : (
+            <AuditTrendChart isDark={isDark} data={charts.auditTrend} />
+          )}
+        </ChartCard>
       </div>
     </div>
   );

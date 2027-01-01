@@ -72,7 +72,7 @@ export function ConfirmActionModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/55 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget && !submitting) onClose();
       }}
@@ -80,12 +80,12 @@ export function ConfirmActionModal({
       <div
         role="dialog"
         aria-modal="true"
-        className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+        className="safe-pb max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-slate-200 bg-white shadow-2xl sm:rounded-2xl dark:border-slate-800 dark:bg-slate-900"
       >
-        <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4 dark:border-slate-800">
+        <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-4 py-4 sm:px-6 dark:border-slate-800">
           <div className="min-w-0">
             <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">{title}</h2>
-            <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+            <p className="mt-1 break-words text-xs leading-relaxed text-slate-600 dark:text-slate-400">
               {description}
             </p>
           </div>
@@ -106,7 +106,7 @@ export function ConfirmActionModal({
             if (!canSubmit) return;
             onConfirm({ reason: reason.trim(), confirmEmail: confirmEmail.trim() });
           }}
-          className="space-y-4 px-6 py-5"
+          className="space-y-4 px-4 py-5 sm:px-6"
         >
           {children}
 
@@ -127,7 +127,7 @@ export function ConfirmActionModal({
                 value={confirmEmail}
                 onChange={(e) => setConfirmEmail(e.target.value)}
                 placeholder={confirmEmailTarget}
-                className="mt-2.5 w-full rounded-lg border border-rose-300 bg-white px-3 py-2 text-left font-mono text-sm text-slate-900 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 dark:border-rose-800 dark:bg-slate-950 dark:text-slate-100"
+                className="mt-2.5 w-full rounded-lg border border-rose-300 bg-white px-3 py-2 text-left font-mono text-slate-900 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 dark:border-rose-800 dark:bg-slate-950 dark:text-slate-100"
                 autoComplete="off"
               />
             </div>
@@ -144,7 +144,7 @@ export function ConfirmActionModal({
                 onChange={(e) => setReason(e.target.value)}
                 placeholder={reasonPlaceholder}
                 maxLength={500}
-                className="w-full resize-none rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition-colors focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="w-full resize-none rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 outline-none transition-colors focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
               <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
                 <span>حداقل ۳ کاراکتر الزامی است</span>
