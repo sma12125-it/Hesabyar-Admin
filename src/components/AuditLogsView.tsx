@@ -18,6 +18,7 @@ import {
 } from '../lib/format';
 import type { AuditLogsResponse, UserActivityResponse } from '../types/admin';
 import { ActionMenu } from './ui/ActionMenu';
+import { AuditDetailCard } from './ui/AuditDetailCard';
 import { FilterChoice, FilterPopover } from './ui/FilterPopover';
 import { PageHeader, RefreshButton } from './ui/PageHeader';
 import { StatusPill } from './ui/UserAvatar';
@@ -384,14 +385,7 @@ export function AuditLogsView({ onSelectUser }: AuditLogsViewProps) {
                       ]}
                     />
                   </div>
-                  {expanded && (
-                    <pre
-                      dir="ltr"
-                      className="mt-2 max-w-full overflow-x-auto break-all rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-left font-mono text-[11px] text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300"
-                    >
-                      {JSON.stringify(row.details || {}, null, 2)}
-                    </pre>
-                  )}
+                  {expanded && <AuditDetailCard details={row.details} />}
                 </li>
               );
             })}

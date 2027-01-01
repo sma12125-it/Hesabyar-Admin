@@ -313,7 +313,6 @@ function AdminShell() {
 
   const renderSidebarContent = () => (
     <div className="flex h-full flex-col">
-      <div className="hy-brand-bar h-1 w-full" />
       <div className="safe-pt flex items-center justify-between border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
         <div className="flex items-center gap-2.5 min-w-0">
           <BrandMark className="h-8 w-8 shrink-0" />
@@ -411,7 +410,6 @@ function AdminShell() {
       {/* Main Content Area */}
       <div className="flex min-h-dvh min-w-0 flex-col md:pr-56 lg:pr-64">
         <header className="safe-pt sticky top-0 z-20 border-b border-slate-200/80 bg-white/90 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/90">
-          <div className="hy-brand-bar h-0.5 w-full" />
           <div className="flex h-14 items-center justify-between gap-2 px-3 sm:h-16 sm:gap-4 sm:px-6">
           <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
             <button

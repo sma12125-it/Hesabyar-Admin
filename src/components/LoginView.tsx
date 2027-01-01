@@ -135,7 +135,6 @@ export function LoginView({
 
   return (
     <div className="flex min-h-dvh max-w-full flex-col overflow-x-clip bg-transparent">
-      <div className="hy-brand-bar h-1 w-full" />
       <header className="safe-pt flex items-center justify-between gap-3 px-4 py-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-2.5">
           <BrandMark className="h-8 w-8 shrink-0" />

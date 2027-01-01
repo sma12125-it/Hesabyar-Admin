@@ -88,6 +88,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   restore_snapshot: 'بازیابی نسخه تاریخچه',
   delete_user: 'حذف کامل حساب کاربری',
   revoke_shared_asset: 'لغو اشتراک‌گذاری دارایی',
+  revoke_dong_event_access: 'لغو اشتراک رویداد دونگ',
   admin_mfa_enabled: 'فعال‌سازی MFA ادمین',
   admin_mfa_disabled: 'غیرفعال‌سازی MFA ادمین',
   update_admin_settings: 'به‌روزرسانی تنظیمات پنل',
@@ -140,6 +141,7 @@ export const SHARED_KIND_LABELS: Record<string, string> = {
   installment: 'قسط',
   debt: 'بدهی / طلب',
   cheque: 'چک',
+  dong: 'رویداد دونگ',
   unknown: 'نامشخص',
 };
 
