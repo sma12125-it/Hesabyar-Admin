@@ -7,7 +7,7 @@ import {
   AlertTriangle,
   Eye,
 } from 'lucide-react';
-import { apiRequest, ApiError } from '../lib/api';
+import { ApiError, apiGetSwr, apiRequest, peekAdminCache } from '../lib/api';
 import {
   formatFaDateTime,
   formatFaNumber,
@@ -33,8 +33,11 @@ export function SharingMonitorView({ onSelectUser }: SharingMonitorViewProps) {
   const [kind, setKind] = useState('all');
   const [page, setPage] = useState(1);
 
-  const [data, setData] = useState<SharingMonitorResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const initialSharingPath = '/api/admin/sharing?search=&kind=all&page=1&limit=25';
+  const [data, setData] = useState<SharingMonitorResponse | null>(() =>
+    peekAdminCache<SharingMonitorResponse>(initialSharingPath)
+  );
+  const [loading, setLoading] = useState(() => !peekAdminCache(initialSharingPath));
   const [error, setError] = useState<string | null>(null);
 
   const [revokeTarget, setRevokeTarget] = useState<{
@@ -54,17 +57,22 @@ export function SharingMonitorView({ onSelectUser }: SharingMonitorViewProps) {
     return () => window.clearTimeout(t);
   }, [searchInput]);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (fresh = false) => {
     setError(null);
+    const qs = new URLSearchParams({
+      search,
+      kind,
+      page: String(page),
+      limit: '25',
+    });
     try {
-      const qs = new URLSearchParams({
-        search,
-        kind,
-        page: String(page),
-        limit: '25',
+      const res = await apiGetSwr<SharingMonitorResponse>(`/api/admin/sharing?${qs.toString()}`, {
+        fresh,
+        onCache: (cached) => {
+          setData(cached);
+          setLoading(false);
+        },
       });
-      const res = await apiRequest<SharingMonitorResponse>(`/api/admin/sharing?${qs.toString()}`);
       setData(res);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'خطا در دریافت داده‌های اشتراک‌گذاری');
@@ -91,7 +99,7 @@ export function SharingMonitorView({ onSelectUser }: SharingMonitorViewProps) {
         pushToast({ tone: 'warning', title: 'هشدار گزارش اقدام', description: res.audit.error });
       }
       setRevokeTarget(null);
-      await load();
+      await load(true);
     } catch (err) {
       setModalError(err instanceof ApiError ? err.message : 'لغو اشتراک‌گذاری ناموفق بود.');
     } finally {
@@ -107,7 +115,7 @@ export function SharingMonitorView({ onSelectUser }: SharingMonitorViewProps) {
         title="اشتراک‌گذاری و دونگ"
         description="فقط فراداده و ارتباط مالک/گیرنده نمایش داده می‌شود"
         accent="violet"
-        actions={<RefreshButton onClick={load} />}
+        actions={<RefreshButton onClick={() => void load(true)} />}
       />
 
       {data && data.warnings.length > 0 && (
@@ -178,7 +186,7 @@ export function SharingMonitorView({ onSelectUser }: SharingMonitorViewProps) {
       )}
 
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
-        {loading ? (
+        {loading && !data ? (
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
             {Array.from({ length: 6 }).map((_, i) => (
               <div key={i} className="h-12 animate-pulse bg-slate-50/80 dark:bg-slate-800/40" />

@@ -4,6 +4,7 @@ import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
+import compression from 'compression';
 import authRoutes from './server/routes/auth.ts';
 import adminRoutes from './server/routes/admin.ts';
 import { getAllowedCorsOrigins } from './server/config.ts';
@@ -58,6 +59,7 @@ async function startServer() {
     res.status(200).json({ ok: true });
   });
 
+  app.use(compression());
   app.use(express.json({ limit: '1mb' }));
 
   // Never allow caching on sensitive admin/auth API responses + strict CORS allowlist (never *)
@@ -79,7 +81,8 @@ async function startServer() {
         res.setHeader('Access-Control-Allow-Origin', normalized);
         res.setHeader('Vary', 'Origin');
         res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,DELETE,OPTIONS');
-        res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Requested-With');
+        res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, Cache-Control, X-Requested-With');
+        res.setHeader('Access-Control-Expose-Headers', 'X-Cache');
         res.setHeader('Access-Control-Max-Age', '600');
       }
     }

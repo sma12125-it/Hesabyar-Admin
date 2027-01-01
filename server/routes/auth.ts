@@ -9,6 +9,7 @@ import {
   listUserTotpFactors,
 } from '../middleware.ts';
 import { writeAuditLog } from '../audit.ts';
+import { invalidateAdminReadCache } from '../cache.ts';
 
 const router = Router();
 
@@ -531,6 +532,7 @@ router.post('/mfa/confirm-enroll', authLimiter, async (req, res) => {
     }
 
     const { data: sessionData } = await userClient.auth.getSession();
+    invalidateAdminReadCache();
     const audit = await writeAuditLog({
       adminEmail: userData.user.email,
       action: 'admin_mfa_enabled',
@@ -595,6 +597,7 @@ router.post('/mfa/unenroll', authLimiter, async (req, res) => {
       return;
     }
 
+    invalidateAdminReadCache();
     const audit = await writeAuditLog({
       adminEmail: userData.user.email,
       action: 'admin_mfa_disabled',

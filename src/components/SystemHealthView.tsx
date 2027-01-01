@@ -1,21 +1,28 @@
 import { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, RefreshCw, XCircle, AlertTriangle } from 'lucide-react';
-import { apiRequest, ApiError } from '../lib/api';
+import { ApiError, apiGetSwr, peekAdminCache } from '../lib/api';
 import { formatFaDateTime, formatFaNumber } from '../lib/format';
 import type { SystemHealthResponse } from '../types/admin';
 import { PageHeader, RefreshButton } from './ui/PageHeader';
 import { StatusPill } from './ui/UserAvatar';
 
 export function SystemHealthView() {
-  const [data, setData] = useState<SystemHealthResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<SystemHealthResponse | null>(() =>
+    peekAdminCache<SystemHealthResponse>('/api/admin/system-health')
+  );
+  const [loading, setLoading] = useState(() => !peekAdminCache('/api/admin/system-health'));
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (fresh = false) => {
     setError(null);
     try {
-      const res = await apiRequest<SystemHealthResponse>('/api/admin/system-health');
+      const res = await apiGetSwr<SystemHealthResponse>('/api/admin/system-health', {
+        fresh,
+        onCache: (cached) => {
+          setData(cached);
+          setLoading(false);
+        },
+      });
       setData(res);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'خطا در بررسی وضعیت سیستم');
@@ -28,7 +35,7 @@ export function SystemHealthView() {
     load();
   }, [load]);
 
-  if (loading) {
+  if (loading && !data) {
     return (
       <div className="space-y-3">
         <div className="h-24 animate-pulse rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900" />
@@ -37,7 +44,7 @@ export function SystemHealthView() {
     );
   }
 
-  if (error || !data) {
+  if (!data) {
     return (
       <div className="rounded-2xl border border-rose-200 bg-rose-50/70 p-6 text-center dark:border-rose-900/60 dark:bg-rose-950/30">
         <p className="text-sm text-rose-800 dark:text-rose-200">
@@ -45,7 +52,7 @@ export function SystemHealthView() {
         </p>
         <button
           type="button"
-          onClick={load}
+          onClick={() => void load(true)}
           className="mt-4 inline-flex items-center gap-2 rounded-lg bg-rose-600 px-4 py-2 text-xs font-medium text-white hover:bg-rose-700"
         >
           <RefreshCw className="h-3.5 w-3.5" />
@@ -98,7 +105,7 @@ export function SystemHealthView() {
         title="وضعیت سیستم"
         description={`آخرین بررسی: ${formatFaDateTime(data.checkedAt)}`}
         accent="emerald"
-        actions={<RefreshButton onClick={load} label="بررسی مجدد" />}
+        actions={<RefreshButton onClick={() => void load(true)} label="بررسی مجدد" />}
       />
 
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">

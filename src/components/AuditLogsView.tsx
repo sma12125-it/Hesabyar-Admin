@@ -6,7 +6,7 @@ import {
   Search,
   Eye,
 } from 'lucide-react';
-import { apiRequest, ApiError } from '../lib/api';
+import { ApiError, apiGetSwr, peekAdminCache } from '../lib/api';
 import {
   AUDIT_ACTION_LABELS,
   formatFaDateTime,
@@ -41,8 +41,12 @@ export function AuditLogsView({ onSelectUser }: AuditLogsViewProps) {
   const [page, setPage] = useState(1);
   const [query, setQuery] = useState('');
 
-  const [data, setData] = useState<AuditLogsResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const initialAuditPath =
+    '/api/admin/audit-logs?action=all&targetUserId=&adminEmail=&from=&to=&page=1&limit=30';
+  const [data, setData] = useState<AuditLogsResponse | null>(() =>
+    peekAdminCache<AuditLogsResponse>(initialAuditPath)
+  );
+  const [loading, setLoading] = useState(() => !peekAdminCache(initialAuditPath));
   const [error, setError] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<number | null>(null);
 
@@ -61,20 +65,25 @@ export function AuditLogsView({ onSelectUser }: AuditLogsViewProps) {
     return () => window.clearTimeout(t);
   }, [query]);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (fresh = false) => {
     setError(null);
+    const qs = new URLSearchParams({
+      action,
+      targetUserId: targetUserId.trim(),
+      adminEmail: adminEmail.trim(),
+      from,
+      to,
+      page: String(page),
+      limit: '30',
+    });
     try {
-      const qs = new URLSearchParams({
-        action,
-        targetUserId: targetUserId.trim(),
-        adminEmail: adminEmail.trim(),
-        from,
-        to,
-        page: String(page),
-        limit: '30',
+      const res = await apiGetSwr<AuditLogsResponse>(`/api/admin/audit-logs?${qs.toString()}`, {
+        fresh,
+        onCache: (cached) => {
+          setData(cached);
+          setLoading(false);
+        },
       });
-      const res = await apiRequest<AuditLogsResponse>(`/api/admin/audit-logs?${qs.toString()}`);
       setData(res);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'خطا در دریافت تاریخچه اقدامات');
@@ -96,7 +105,7 @@ export function AuditLogsView({ onSelectUser }: AuditLogsViewProps) {
         title="تاریخچه اقدامات"
         description="گزارش اقدامات پشتیبانی ذخیره‌شده در admin_audit_logs"
         accent="amber"
-        actions={<RefreshButton onClick={load} />}
+        actions={<RefreshButton onClick={() => void load(true)} />}
       />
 
       <div className="flex min-w-0 items-center gap-2">
@@ -174,7 +183,7 @@ export function AuditLogsView({ onSelectUser }: AuditLogsViewProps) {
       )}
 
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
-        {loading ? (
+        {loading && !data ? (
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
             {Array.from({ length: 7 }).map((_, i) => (
               <div key={i} className="h-12 animate-pulse bg-slate-50/80 dark:bg-slate-800/40" />

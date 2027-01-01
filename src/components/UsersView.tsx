@@ -10,7 +10,7 @@ import {
   MailCheck,
   Search,
 } from 'lucide-react';
-import { apiRequest, ApiError } from '../lib/api';
+import { ApiError, apiGetSwr, apiRequest, peekAdminCache } from '../lib/api';
 import { formatFaNumber, formatRelativeFa } from '../lib/format';
 import type {
   UserDirectoryItem,
@@ -68,8 +68,16 @@ export function UsersView({
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [page, setPage] = useState(1);
 
-  const [data, setData] = useState<UsersListResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const initialUsersPath = `/api/admin/users?${new URLSearchParams({
+    search: initialSearch,
+    filter: initialFilter,
+    sortBy: 'created_at',
+    sortDir: 'desc',
+    page: '1',
+    limit: '20',
+  }).toString()}`;
+  const [data, setData] = useState<UsersListResponse | null>(() => peekAdminCache<UsersListResponse>(initialUsersPath));
+  const [loading, setLoading] = useState(() => !peekAdminCache(initialUsersPath));
   const [error, setError] = useState<string | null>(null);
 
   const [quickAction, setQuickAction] = useState<{
@@ -99,19 +107,25 @@ export function UsersView({
     return () => window.clearTimeout(t);
   }, [searchInput]);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (fresh = false) => {
     setError(null);
+    const qs = new URLSearchParams({
+      search,
+      filter,
+      sortBy,
+      sortDir,
+      page: String(page),
+      limit: '20',
+    });
+    const path = `/api/admin/users?${qs.toString()}`;
     try {
-      const qs = new URLSearchParams({
-        search,
-        filter,
-        sortBy,
-        sortDir,
-        page: String(page),
-        limit: '20',
+      const res = await apiGetSwr<UsersListResponse>(path, {
+        fresh,
+        onCache: (cached) => {
+          setData(cached);
+          setLoading(false);
+        },
       });
-      const res = await apiRequest<UsersListResponse>(`/api/admin/users?${qs.toString()}`);
       setData(res);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'خطا در دریافت لیست کاربران');
@@ -166,7 +180,7 @@ export function UsersView({
         pushToast({ tone: 'success', title: res.message });
       }
       setQuickAction(null);
-      await load();
+      await load(true);
     } catch (err) {
       setActionError(err instanceof ApiError ? err.message : 'اجرای عملیات با خطا مواجه شد.');
     } finally {
@@ -182,7 +196,7 @@ export function UsersView({
         title="مدیریت کاربران"
         description="جستجو بر اساس ایمیل، handle، نام نمایشی، شماره موبایل یا user_id"
         accent="indigo"
-        actions={<RefreshButton onClick={load} />}
+        actions={<RefreshButton onClick={() => void load(true)} />}
       />
 
       <div className="flex min-w-0 items-center gap-2">
@@ -243,7 +257,7 @@ export function UsersView({
       )}
 
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
-        {loading ? (
+        {loading && !data ? (
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
             {Array.from({ length: 8 }).map((_, i) => (
               <div key={i} className="h-12 animate-pulse bg-slate-50/80 dark:bg-slate-800/40" />

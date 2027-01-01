@@ -1,5 +1,18 @@
 import type { SessionTokens } from '../types/admin';
 import { getApiBaseUrl } from './apiBaseUrl';
+import {
+  clearAdminClientCache,
+  invalidateAdminClientCache,
+  peekAdminCache,
+  withFreshParam,
+  writeAdminCache,
+} from './queryCache';
+
+export {
+  clearAdminClientCache,
+  invalidateAdminClientCache,
+  peekAdminCache,
+} from './queryCache';
 
 export {
   API_BASE_URL_STORAGE_KEY,
@@ -130,6 +143,7 @@ export async function apiRequest<T>(
   if (!resp.ok) {
     if (auth && (resp.status === 401 || body.code === 'INVALID_TOKEN')) {
       currentTokens = null;
+      clearAdminClientCache();
       onUnauthorizedHandler?.();
     }
     const isMissingStaticApi = !isJson && resp.status === 404;
@@ -148,5 +162,45 @@ export async function apiRequest<T>(
     );
   }
 
+  const method = String(rest.method || 'GET').toUpperCase();
+  if (method !== 'GET' && path.startsWith('/api/admin')) {
+    invalidateAdminClientCache();
+  }
+
   return body as T;
+}
+
+export async function apiGet<T>(
+  path: string,
+  options: { fresh?: boolean; auth?: boolean } = {}
+): Promise<T> {
+  const requestPath = withFreshParam(path, options.fresh);
+  const data = await apiRequest<T>(requestPath, {
+    auth: options.auth,
+    headers: options.fresh ? { 'Cache-Control': 'no-cache' } : undefined,
+  });
+  if (path.startsWith('/api/admin')) {
+    writeAdminCache(path, data);
+  }
+  return data;
+}
+
+export async function apiGetSwr<T>(
+  path: string,
+  options: {
+    fresh?: boolean;
+    onCache?: (data: T) => void;
+  } = {}
+): Promise<T> {
+  if (!options.fresh) {
+    const cached = peekAdminCache<T>(path);
+    if (cached) options.onCache?.(cached);
+  }
+  return apiGet<T>(path, { fresh: options.fresh });
+}
+
+export function prefetchAdminGet(path: string): void {
+  void apiGet(path).catch(() => {
+    // Prefetch is best-effort.
+  });
 }

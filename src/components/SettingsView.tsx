@@ -12,7 +12,7 @@ import {
   Server,
   Shield,
 } from 'lucide-react';
-import { apiRequest, ApiError } from '../lib/api';
+import { ApiError, apiGetSwr, apiRequest, peekAdminCache } from '../lib/api';
 import { formatFaDateTime } from '../lib/format';
 import { BackendUrlSettings } from './BackendUrlSettings';
 import type {
@@ -111,9 +111,10 @@ function Card({
 
 export function SettingsView({ adminEmail, onSettingsSaved, onApiBaseUrlChanged }: SettingsViewProps) {
   const { pushToast } = useToast();
-  const [loading, setLoading] = useState(true);
+  const cachedSettings = peekAdminCache<AdminSettingsResponse>('/api/admin/settings');
+  const [loading, setLoading] = useState(() => !cachedSettings);
   const [error, setError] = useState<string | null>(null);
-  const [settings, setSettings] = useState<AdminSettingsResponse | null>(null);
+  const [settings, setSettings] = useState<AdminSettingsResponse | null>(cachedSettings);
 
   const [appUrl, setAppUrl] = useState('');
   const [corsAllowedOrigins, setCorsAllowedOrigins] = useState('');
@@ -164,11 +165,16 @@ export function SettingsView({ adminEmail, onSettingsSaved, onApiBaseUrlChanged 
     setTestEmailTo((current) => current || adminEmail);
   };
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (fresh = false) => {
     setError(null);
     try {
-      const res = await apiRequest<AdminSettingsResponse>('/api/admin/settings');
+      const res = await apiGetSwr<AdminSettingsResponse>('/api/admin/settings', {
+        fresh,
+        onCache: (cached) => {
+          applyLoadedSettings(cached);
+          setLoading(false);
+        },
+      });
       applyLoadedSettings(res);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'خطا در دریافت تنظیمات');
@@ -179,7 +185,9 @@ export function SettingsView({ adminEmail, onSettingsSaved, onApiBaseUrlChanged 
   }, [adminEmail]);
 
   useEffect(() => {
+    if (cachedSettings) applyLoadedSettings(cachedSettings);
     void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load]);
 
   const savePatch = async (patch: Record<string, unknown>, successTitle: string) => {
@@ -409,7 +417,7 @@ export function SettingsView({ adminEmail, onSettingsSaved, onApiBaseUrlChanged 
     }
   };
 
-  if (loading) {
+  if (loading && !settings) {
     return (
       <div className="space-y-4">
         <BackendUrlSettings onApplied={onApiBaseUrlChanged} />
@@ -427,7 +435,7 @@ export function SettingsView({ adminEmail, onSettingsSaved, onApiBaseUrlChanged 
           <p className="text-sm text-rose-800 dark:text-rose-200">{error || 'دریافت تنظیمات ناموفق بود.'}</p>
           <button
             type="button"
-            onClick={() => void load()}
+            onClick={() => void load(true)}
             className="mt-4 inline-flex items-center gap-2 rounded-lg bg-rose-600 px-4 py-2 text-xs font-medium text-white hover:bg-rose-700"
           >
             <RefreshCw className="h-3.5 w-3.5" />
@@ -462,7 +470,7 @@ export function SettingsView({ adminEmail, onSettingsSaved, onApiBaseUrlChanged 
         </div>
         <button
           type="button"
-          onClick={() => void load()}
+          onClick={() => void load(true)}
           className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"
         >
           <RefreshCw className="h-3.5 w-3.5" />

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react';
 import {
   Activity,
   FileText,
@@ -23,14 +23,33 @@ import { BrandMark } from './components/BrandMark';
 import { LoginView } from './components/LoginView';
 import { OverviewView } from './components/OverviewView';
 import { UsersView } from './components/UsersView';
-import { UserDetailView } from './components/UserDetailView';
-import { SharingMonitorView } from './components/SharingMonitorView';
-import { AuditLogsView } from './components/AuditLogsView';
-import { SystemHealthView } from './components/SystemHealthView';
-import { SettingsView } from './components/SettingsView';
 import { AdminSecurityModal } from './components/AdminSecurityModal';
 import { ToastProvider, useToast } from './components/ui/Toast';
-import { apiRequest, ApiError, setSessionTokens, setUnauthorizedHandler } from './lib/api';
+import { PageSkeleton } from './components/ui/Skeleton';
+import {
+  apiRequest,
+  ApiError,
+  clearAdminClientCache,
+  prefetchAdminGet,
+  setSessionTokens,
+  setUnauthorizedHandler,
+} from './lib/api';
+
+const UserDetailView = lazy(() =>
+  import('./components/UserDetailView').then((mod) => ({ default: mod.UserDetailView }))
+);
+const SharingMonitorView = lazy(() =>
+  import('./components/SharingMonitorView').then((mod) => ({ default: mod.SharingMonitorView }))
+);
+const AuditLogsView = lazy(() =>
+  import('./components/AuditLogsView').then((mod) => ({ default: mod.AuditLogsView }))
+);
+const SystemHealthView = lazy(() =>
+  import('./components/SystemHealthView').then((mod) => ({ default: mod.SystemHealthView }))
+);
+const SettingsView = lazy(() =>
+  import('./components/SettingsView').then((mod) => ({ default: mod.SettingsView }))
+);
 import type {
   AdminUserSession,
   AuthConfigStatus,
@@ -73,6 +92,7 @@ function AdminShell() {
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
+      clearAdminClientCache();
       setAdmin(null);
       setSelectedUserId(null);
       setExpiredMessage('نشست شما منقضی شده است. لطفاً دوباره وارد شوید.');
@@ -146,6 +166,8 @@ function AdminShell() {
     setExpiredMessage(null);
     setActivePage('overview');
     setSelectedUserId(null);
+    prefetchAdminGet('/api/admin/overview');
+    prefetchAdminGet('/api/admin/users?search=&filter=all&sortBy=created_at&sortDir=desc&page=1&limit=20');
   };
 
   const handleLogout = async () => {
@@ -155,6 +177,7 @@ function AdminShell() {
       // ignore logout transport error
     }
     setSessionTokens(null);
+    clearAdminClientCache();
     setAdmin(null);
     setSelectedUserId(null);
     setExpiredMessage(null);
@@ -430,6 +453,7 @@ function AdminShell() {
         </header>
 
         <main className="mx-auto w-full min-w-0 max-w-[1360px] flex-1 px-3 py-3 pb-20 sm:px-6 sm:py-5 md:pb-6">
+          <Suspense fallback={<PageSkeleton />}>
           {activePage === 'overview' && (
             <OverviewView
               isDark={isDark}
@@ -480,6 +504,7 @@ function AdminShell() {
               onApiBaseUrlChanged={handleApiBaseUrlChanged}
             />
           )}
+          </Suspense>
         </main>
       </div>
 

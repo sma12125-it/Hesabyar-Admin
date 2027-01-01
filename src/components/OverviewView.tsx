@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, ArrowLeft, RefreshCw, Share2, Shield, Users } from 'lucide-react';
-import { apiRequest, ApiError } from '../lib/api';
+import { ApiError, apiGetSwr, peekAdminCache, prefetchAdminGet } from '../lib/api';
 import {
   formatFaDateTime,
   formatFaNumber,
@@ -32,16 +32,22 @@ export function OverviewView({
   onNavigateAudit,
   onSelectUser,
 }: OverviewViewProps) {
-  const [data, setData] = useState<OverviewResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<OverviewResponse | null>(() => peekAdminCache<OverviewResponse>('/api/admin/overview'));
+  const [loading, setLoading] = useState(() => !peekAdminCache('/api/admin/overview'));
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (fresh = false) => {
     setError(null);
     try {
-      const res = await apiRequest<OverviewResponse>('/api/admin/overview');
+      const res = await apiGetSwr<OverviewResponse>('/api/admin/overview', {
+        fresh,
+        onCache: (cached) => {
+          setData(cached);
+          setLoading(false);
+        },
+      });
       setData(res);
+      prefetchAdminGet('/api/admin/users?search=&filter=all&sortBy=created_at&sortDir=desc&page=1&limit=20');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'خطا در بارگذاری اطلاعات داشبورد');
     } finally {
@@ -53,7 +59,7 @@ export function OverviewView({
     load();
   }, [load]);
 
-  if (loading) {
+  if (loading && !data) {
     return (
       <div className="space-y-3">
         <div className="h-48 animate-pulse rounded-2xl border border-slate-200 bg-white sm:h-64 dark:border-slate-800 dark:bg-slate-900" />
@@ -69,7 +75,7 @@ export function OverviewView({
     );
   }
 
-  if (error || !data) {
+  if (!data) {
     return (
       <div className="rounded-2xl border border-rose-200 bg-rose-50/70 p-6 text-center dark:border-rose-900/60 dark:bg-rose-950/30">
         <p className="text-sm font-medium text-rose-800 dark:text-rose-200">
@@ -77,7 +83,7 @@ export function OverviewView({
         </p>
         <button
           type="button"
-          onClick={load}
+          onClick={() => void load(true)}
           className="mt-4 inline-flex items-center gap-2 rounded-lg bg-rose-600 px-4 py-2 text-xs font-medium text-white hover:bg-rose-700"
         >
           <RefreshCw className="h-3.5 w-3.5" />
@@ -116,7 +122,7 @@ export function OverviewView({
         title="داشبورد خلاصه"
         description="نمای تصویری کاربران، همگام‌سازی ابری و فعالیت پشتیبانی"
         accent="teal"
-        actions={<RefreshButton onClick={load} />}
+        actions={<RefreshButton onClick={() => void load(true)} />}
       />
 
       {data.warnings.length > 0 && (

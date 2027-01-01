@@ -15,6 +15,13 @@ import {
 } from '../privacy.ts';
 import { writeAuditLog } from '../audit.ts';
 import { sendPersianPasswordResetEmail } from '../mailer.ts';
+import {
+  buildCacheKey,
+  cacheGet,
+  cacheSet,
+  invalidateAdminReadCache,
+  wantsFreshData,
+} from '../cache.ts';
 import settingsRoutes from './settings.ts';
 
 const router = Router();
@@ -22,6 +29,56 @@ const router = Router();
 // Enforce rate limiting and strict admin verification on ALL /api/admin/* routes
 router.use(adminLimiter);
 router.use(requireAdmin);
+
+const CACHEABLE_GET_PATHS = new Set([
+  '/overview',
+  '/users',
+  '/sharing',
+  '/audit-logs',
+  '/system-health',
+  '/settings',
+]);
+
+router.use((req, res, next) => {
+  if (req.method !== 'GET') {
+    res.on('finish', () => {
+      if (res.statusCode < 400) invalidateAdminReadCache();
+    });
+    next();
+    return;
+  }
+
+  const cacheable =
+    CACHEABLE_GET_PATHS.has(req.path) || /^\/users\/[0-9a-f-]{36}$/i.test(req.path);
+  if (!cacheable) {
+    next();
+    return;
+  }
+
+  const query = req.query as Record<string, unknown>;
+  const fresh = wantsFreshData(query, req.headers['cache-control']);
+  const key = buildCacheKey(req.path, query);
+  if (!fresh) {
+    const hit = cacheGet<unknown>(key);
+    if (hit !== undefined) {
+      res.setHeader('X-Cache', 'HIT');
+      res.json(hit);
+      return;
+    }
+  }
+
+  const originalJson = res.json.bind(res);
+  res.json = ((body: unknown) => {
+    if (res.statusCode >= 200 && res.statusCode < 300) {
+      cacheSet(key, body);
+    }
+    res.setHeader('X-Cache', fresh ? 'BYPASS' : 'MISS');
+    return originalJson(body);
+  }) as typeof res.json;
+
+  next();
+});
+
 router.use('/settings', settingsRoutes);
 
 const uuidParamSchema = z.string().uuid('شناسه کاربر نامعتبر است.');
@@ -175,16 +232,17 @@ interface ProfileRow {
 // ---------------------------------------------------------------------------
 // 1. Overview Dashboard
 // ---------------------------------------------------------------------------
-router.get('/overview', async (_req, res) => {
+router.get('/overview', async (req, res) => {
   try {
     const admin = getAdminClient();
     const rangeStart = new Date();
     rangeStart.setUTCHours(0, 0, 0, 0);
     rangeStart.setUTCDate(rangeStart.getUTCDate() - 29);
     const rangeStartIso = rangeStart.toISOString();
+    const fresh = wantsFreshData(req.query as Record<string, unknown>, req.headers['cache-control']);
 
     const [users, snapshotsRes, sharedCountRes, dongCountRes, auditRes, auditTrendRes] = await Promise.all([
-      listAllAuthUsers(),
+      listAllAuthUsers(50, fresh),
       admin.from('snapshots').select('user_id, updated_at'),
       admin.from('shared_assets').select('id', { count: 'exact', head: true }),
       admin.from('dong_events').select('id', { count: 'exact', head: true }),
@@ -337,8 +395,9 @@ router.get('/users', async (req, res) => {
 
   try {
     const admin = getAdminClient();
+    const fresh = wantsFreshData(req.query as Record<string, unknown>, req.headers['cache-control']);
     const [authUsers, profilesRes, snapshotsRes] = await Promise.all([
-      listAllAuthUsers(),
+      listAllAuthUsers(50, fresh),
       admin
         .from('profiles')
         .select('user_id, first_name, last_name, email, phone, handle, display_name, updated_at'),
@@ -494,8 +553,14 @@ router.get('/users/:id', async (req, res) => {
           .select('id, owner_id, grantee_id, kind, local_id, handle, display_name, updated_at')
           .or(`owner_id.eq.${userId},grantee_id.eq.${userId}`)
           .order('updated_at', { ascending: false }),
-        admin.from('dong_event_access').select('*').eq('user_id', userId),
-        admin.from('dong_events').select('*').eq('owner_id', userId),
+        admin
+          .from('dong_event_access')
+          .select('user_id, event_id, dong_event_id, role, created_at')
+          .eq('user_id', userId),
+        admin
+          .from('dong_events')
+          .select('id, title, name, owner_id, updated_at, created_at')
+          .eq('owner_id', userId),
         admin
           .from('admin_audit_logs')
           .select('id, admin_email, action, target_user_id, details, created_at')
@@ -609,7 +674,7 @@ router.get('/users/:id', async (req, res) => {
       if (extraEventIds.length > 0) {
         const { data: extraEvs } = await admin
           .from('dong_events')
-          .select('*')
+          .select('id, title, name, owner_id, updated_at, created_at')
           .in('id', extraEventIds);
         if (Array.isArray(extraEvs)) {
           for (const ev of extraEvs as Array<Record<string, unknown>>) {
@@ -1251,13 +1316,20 @@ router.get('/sharing', async (req, res) => {
         .select('id, owner_id, grantee_id, kind, local_id, handle, display_name, updated_at')
         .order('updated_at', { ascending: false }),
       admin.from('profiles').select('user_id, handle, display_name, email'),
-      admin.from('dong_events').select('*').order('updated_at', { ascending: false }).limit(200),
-      admin.from('dong_event_access').select('*'),
+      admin
+        .from('dong_events')
+        .select('id, title, name, owner_id, updated_at, created_at')
+        .order('updated_at', { ascending: false })
+        .limit(200),
+      admin.from('dong_event_access').select('event_id, dong_event_id, user_id'),
     ]);
 
     const dongRes =
       dongResInitial.error && !isTableMissingError(dongResInitial.error)
-        ? await admin.from('dong_events').select('*').limit(200)
+        ? await admin
+            .from('dong_events')
+            .select('id, title, name, owner_id, updated_at, created_at')
+            .limit(200)
         : dongResInitial;
 
     const profileMap = new Map<

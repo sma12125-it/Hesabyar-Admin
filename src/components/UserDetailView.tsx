@@ -17,7 +17,7 @@ import {
   Unlink,
   Lock,
 } from 'lucide-react';
-import { apiRequest, ApiError } from '../lib/api';
+import { ApiError, apiGetSwr, apiRequest, peekAdminCache } from '../lib/api';
 import {
   formatBytesFa,
   formatFaDateTime,
@@ -66,8 +66,10 @@ export function UserDetailView({
   onUserDeleted,
 }: UserDetailViewProps) {
   const { pushToast } = useToast();
-  const [data, setData] = useState<UserDetailResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<UserDetailResponse | null>(() =>
+    peekAdminCache<UserDetailResponse>(`/api/admin/users/${userId}`)
+  );
+  const [loading, setLoading] = useState(() => !peekAdminCache(`/api/admin/users/${userId}`));
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<DetailTab>('overview');
 
@@ -83,11 +85,16 @@ export function UserDetailView({
   const [generatedPassword, setGeneratedPassword] = useState<string | null>(null);
   const [copiedPass, setCopiedPass] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (fresh = false) => {
     setError(null);
     try {
-      const res = await apiRequest<UserDetailResponse>(`/api/admin/users/${userId}`);
+      const res = await apiGetSwr<UserDetailResponse>(`/api/admin/users/${userId}`, {
+        fresh,
+        onCache: (cached) => {
+          setData(cached);
+          setLoading(false);
+        },
+      });
       setData(res);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'خطا در دریافت جزئیات کاربر');
@@ -232,7 +239,7 @@ export function UserDetailView({
         return;
       }
 
-      await load();
+      await load(true);
     } catch (err) {
       setModalError(err instanceof ApiError ? err.message : 'اجرای عملیات ناموفق بود.');
     } finally {
@@ -240,7 +247,7 @@ export function UserDetailView({
     }
   };
 
-  if (loading) {
+  if (loading && !data) {
     return (
       <div className="space-y-5">
         <div className="h-24 animate-pulse rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900" />
@@ -289,7 +296,7 @@ export function UserDetailView({
         </button>
         <button
           type="button"
-          onClick={load}
+          onClick={() => void load(true)}
           className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"
         >
           <RefreshCw className="h-3.5 w-3.5" />
