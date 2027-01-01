@@ -46,6 +46,59 @@ interface UserDetailViewProps {
 
 type DetailTab = 'overview' | 'history' | 'sharing' | 'audit';
 
+function isBlankValue(value: string | null | undefined): boolean {
+  return !value || value === '—' || value === 'ثبت نشده';
+}
+
+function CompactField({
+  label,
+  value,
+  mono,
+  wide,
+  copyValue,
+  copied,
+  onCopy,
+}: {
+  label: string;
+  value: string;
+  mono?: boolean;
+  wide?: boolean;
+  copyValue?: string;
+  copied?: boolean;
+  onCopy?: (value: string) => void;
+}) {
+  const empty = isBlankValue(value);
+  return (
+    <div
+      className={`min-w-0 rounded-lg bg-slate-50/90 px-2 py-1.5 dark:bg-slate-950/45 ${
+        wide ? 'col-span-2' : ''
+      }`}
+    >
+      <dt className="text-[10px] leading-4 text-slate-500 dark:text-slate-400">{label}</dt>
+      <dd className="mt-0.5 flex min-w-0 items-center gap-1">
+        <span
+          className={`min-w-0 flex-1 truncate text-xs ${
+            empty ? 'text-slate-400 dark:text-slate-500' : 'text-slate-900 dark:text-slate-100'
+          } ${mono ? 'ltr-inline font-mono text-[11px]' : ''}`}
+          title={empty ? undefined : value}
+        >
+          {empty ? '—' : value}
+        </span>
+        {copyValue && onCopy ? (
+          <button
+            type="button"
+            onClick={() => onCopy(copyValue)}
+            className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-white hover:text-indigo-700 dark:hover:bg-slate-800 dark:hover:text-indigo-300"
+            aria-label={`کپی ${label}`}
+          >
+            {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+          </button>
+        ) : null}
+      </dd>
+    </div>
+  );
+}
+
 type ActiveModal =
   | { kind: 'send-reset' }
   | { kind: 'temp-password' }
@@ -84,6 +137,17 @@ export function UserDetailView({
   const [editHandle, setEditHandle] = useState('');
   const [generatedPassword, setGeneratedPassword] = useState<string | null>(null);
   const [copiedPass, setCopiedPass] = useState(false);
+  const [copiedField, setCopiedField] = useState<string | null>(null);
+
+  const copyField = async (value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedField(value);
+      window.setTimeout(() => setCopiedField((current) => (current === value ? null : current)), 1600);
+    } catch {
+      pushToast({ tone: 'warning', title: 'کپی در این مرورگر ممکن نشد' });
+    }
+  };
 
   const load = useCallback(async (fresh = false) => {
     setError(null);
@@ -284,8 +348,8 @@ export function UserDetailView({
   const metrics = data.snapshot?.metrics;
 
   return (
-    <div className="min-w-0 space-y-3">
-      <div className="flex items-center justify-between gap-3">
+    <div className="min-w-0 space-y-2 sm:space-y-3">
+      <div className="flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={onBack}
@@ -297,7 +361,7 @@ export function UserDetailView({
         <button
           type="button"
           onClick={() => void load(true)}
-          className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"
+          className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700 hover:bg-slate-50 sm:h-8 sm:rounded-xl sm:px-2.5 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"
         >
           <RefreshCw className="h-3.5 w-3.5" />
           <span className="hidden sm:inline">بروزرسانی</span>
@@ -306,8 +370,8 @@ export function UserDetailView({
 
       <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <div className="h-1 bg-gradient-to-l from-indigo-500 to-teal-500" />
-        <div className="flex min-w-0 items-center gap-3 p-3 sm:p-4">
-          <UserAvatar name={displayName} banned={data.auth.isBanned} />
+        <div className="flex min-w-0 items-center gap-2 p-2.5 sm:gap-3 sm:p-4">
+          <UserAvatar name={displayName} banned={data.auth.isBanned} size="sm" />
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 items-center gap-2">
               <h1 className="truncate text-base font-bold text-slate-900 dark:text-slate-100">{displayName}</h1>
@@ -447,173 +511,199 @@ export function UserDetailView({
       )}
 
       {/* Tabs */}
-      <div className="flex max-w-full items-center gap-1 overflow-x-auto rounded-xl bg-slate-100/80 p-1 dark:bg-slate-800/70">
+      <div className="scrollbar-none flex max-w-full items-center gap-1 overflow-x-auto rounded-xl bg-slate-100/80 p-0.5 sm:p-1 dark:bg-slate-800/70">
         {(
           [
-            { id: 'overview', label: 'نمای کلی و سلامت سینک' },
+            { id: 'overview', label: 'نمای کلی و سلامت سینک', shortLabel: 'نمای کلی' },
             {
               id: 'history',
               label: `تاریخچه اسنپ‌شات‌ها (${formatFaNumber(data.snapshotHistory.length)})`,
+              shortLabel: `اسنپ‌شات‌ها (${formatFaNumber(data.snapshotHistory.length)})`,
             },
             {
               id: 'sharing',
               label: `اشتراک‌گذاری و دونگ (${formatFaNumber(data.sharedAssets.length + data.dongEvents.length)})`,
+              shortLabel: `اشتراک (${formatFaNumber(data.sharedAssets.length + data.dongEvents.length)})`,
             },
             {
               id: 'audit',
               label: `تاریخچه اقدامات (${formatFaNumber(data.auditLogs.length)})`,
+              shortLabel: `اقدامات (${formatFaNumber(data.auditLogs.length)})`,
             },
-          ] as Array<{ id: DetailTab; label: string }>
+          ] as Array<{ id: DetailTab; label: string; shortLabel: string }>
         ).map((t) => (
           <button
             key={t.id}
             type="button"
             onClick={() => setTab(t.id)}
-            className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+            className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap sm:px-3 sm:py-1.5 sm:text-xs ${
               tab === t.id
                 ? 'bg-white text-indigo-700 shadow-sm dark:bg-slate-900 dark:text-indigo-300'
                 : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
             }`}
           >
-            {t.label}
+            <span className="sm:hidden">{t.shortLabel}</span>
+            <span className="hidden sm:inline">{t.label}</span>
           </button>
         ))}
       </div>
 
       {/* Tab Content */}
       {tab === 'overview' && (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <section className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900">
-            <h2 className="mb-4 text-sm font-semibold text-slate-900 dark:text-slate-100">
+        <div className="grid grid-cols-1 gap-2 sm:gap-3 lg:grid-cols-2 lg:gap-4">
+          <section className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 sm:p-5 dark:border-slate-800 dark:bg-slate-900">
+            <h2 className="mb-2 text-sm font-semibold text-slate-900 sm:mb-4 dark:text-slate-100">
               اطلاعات پروفایل عمومی
             </h2>
-            <dl className="divide-y divide-slate-200 text-xs dark:divide-slate-800">
-              {[
-                { label: 'نام نمایشی', value: data.profile?.displayName || '—' },
-                {
-                  label: 'نام و نام خانوادگی',
-                  value:
-                    [data.profile?.firstName, data.profile?.lastName].filter(Boolean).join(' ') ||
-                    '—',
-                },
-                { label: 'شناسه کاربری (handle)', value: data.profile?.handle ? `@${data.profile.handle}` : '—', mono: true },
-                { label: 'ایمیل پروفایل', value: data.profile?.email || '—', mono: true },
-                { label: 'شماره تماس', value: data.profile?.phone || data.auth.phone || '—', mono: true },
-                { label: 'درباره', value: data.profile?.about || '—' },
-                { label: 'آخرین ویرایش پروفایل', value: formatFaDateTime(data.profile?.updatedAt) },
-              ].map((row) => (
-                <div key={row.label} className="flex flex-col gap-1 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-                  <dt className="text-slate-500 dark:text-slate-400">{row.label}</dt>
-                  <dd
-                    className={`min-w-0 break-all text-slate-900 sm:text-left dark:text-slate-100 ${
-                      row.mono ? 'ltr-inline font-mono' : ''
-                    }`}
-                  >
-                    {row.value}
-                  </dd>
-                </div>
-              ))}
+            <dl className="grid grid-cols-2 gap-1.5 sm:gap-2">
+              <CompactField label="نام نمایشی" value={data.profile?.displayName || '—'} />
+              <CompactField
+                label="نام و نام خانوادگی"
+                value={[data.profile?.firstName, data.profile?.lastName].filter(Boolean).join(' ') || '—'}
+              />
+              <CompactField
+                label="شناسه کاربری (handle)"
+                value={data.profile?.handle ? `@${data.profile.handle}` : '—'}
+                mono
+              />
+              <CompactField
+                label="شماره تماس"
+                value={data.profile?.phone || data.auth.phone || '—'}
+                mono
+              />
+              <CompactField
+                label="ایمیل پروفایل"
+                value={data.profile?.email || '—'}
+                mono
+                wide
+                copyValue={data.profile?.email || undefined}
+                copied={copiedField === data.profile?.email}
+                onCopy={copyField}
+              />
+              <CompactField label="درباره" value={data.profile?.about || '—'} wide />
+              <CompactField
+                label="آخرین ویرایش پروفایل"
+                value={formatFaDateTime(data.profile?.updatedAt)}
+                wide
+              />
             </dl>
           </section>
 
-          <section className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900">
-            <h2 className="mb-4 text-sm font-semibold text-slate-900 dark:text-slate-100">
+          <section className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 sm:p-5 dark:border-slate-800 dark:bg-slate-900">
+            <h2 className="mb-2 text-sm font-semibold text-slate-900 sm:mb-4 dark:text-slate-100">
               متادیتای احراز هویت (Auth)
             </h2>
-            <dl className="divide-y divide-slate-200 text-xs dark:divide-slate-800">
-              {[
-                { label: 'شناسه یکتا (user_id)', value: data.auth.id, mono: true },
-                { label: 'ایمیل احراز هویت', value: data.auth.email || '—', mono: true },
-                { label: 'تاریخ ثبت‌نام', value: formatFaDateTime(data.auth.createdAt) },
-                {
-                  label: 'آخرین ورود',
-                  value: `${formatFaDateTime(data.auth.lastSignInAt)} (${formatRelativeFa(data.auth.lastSignInAt)})`,
-                },
-                {
-                  label: 'تأیید ایمیل',
-                  value: data.auth.emailConfirmedAt
+            <dl className="grid grid-cols-2 gap-1.5 sm:gap-2">
+              <CompactField
+                label="شناسه یکتا (user_id)"
+                value={data.auth.id}
+                mono
+                wide
+                copyValue={data.auth.id}
+                copied={copiedField === data.auth.id}
+                onCopy={copyField}
+              />
+              <CompactField
+                label="ایمیل احراز هویت"
+                value={data.auth.email || '—'}
+                mono
+                wide
+                copyValue={data.auth.email || undefined}
+                copied={copiedField === data.auth.email}
+                onCopy={copyField}
+              />
+              <CompactField label="تاریخ ثبت‌نام" value={formatFaDateTime(data.auth.createdAt)} wide />
+              <CompactField
+                label="آخرین ورود"
+                value={`${formatFaDateTime(data.auth.lastSignInAt)} (${formatRelativeFa(data.auth.lastSignInAt)})`}
+                wide
+              />
+              <CompactField
+                label="تأیید ایمیل"
+                value={
+                  data.auth.emailConfirmedAt
                     ? formatFaDateTime(data.auth.emailConfirmedAt)
-                    : 'تأیید نشده',
-                },
-                {
-                  label: 'تأیید شماره موبایل',
-                  value: data.auth.phoneConfirmedAt
+                    : 'تأیید نشده'
+                }
+              />
+              <CompactField
+                label="تأیید شماره موبایل"
+                value={
+                  data.auth.phoneConfirmedAt
                     ? formatFaDateTime(data.auth.phoneConfirmedAt)
-                    : 'تأیید نشده',
-                },
-                {
-                  label: 'وضعیت مسدودیت',
-                  value: data.auth.isBanned
+                    : 'تأیید نشده'
+                }
+              />
+              <CompactField
+                label="وضعیت مسدودیت"
+                value={
+                  data.auth.isBanned
                     ? `مسدود تا ${formatFaDateTime(data.auth.bannedUntil)}`
-                    : 'آزاد',
-                },
-              ].map((row) => (
-                <div key={row.label} className="flex flex-col gap-1 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-                  <dt className="text-slate-500 dark:text-slate-400">{row.label}</dt>
-                  <dd
-                    className={`min-w-0 break-all text-slate-900 sm:text-left dark:text-slate-100 ${
-                      row.mono ? 'ltr-inline font-mono text-[11px]' : ''
-                    }`}
-                  >
-                    {row.value}
-                  </dd>
-                </div>
-              ))}
+                    : 'آزاد'
+                }
+                wide
+              />
             </dl>
           </section>
 
-          <section className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900 lg:col-span-2">
-            <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
-              <div>
+          <section className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 sm:p-5 dark:border-slate-800 dark:bg-slate-900 lg:col-span-2">
+            <div className="mb-2 flex flex-wrap items-start justify-between gap-2 sm:mb-4">
+              <div className="min-w-0">
                 <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                  سلامت همگام‌سازی ابری (فقط فراداده و آمار عددی)
+                  سلامت همگام‌سازی ابری
                 </h2>
-                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                <p className="mt-0.5 hidden text-xs text-slate-500 sm:block dark:text-slate-400">
                   به‌منظور حفظ حریم خصوصی کاربران، محتوای مالی خام، تراکنش‌ها و <span className="ltr-inline font-mono">cardVault</span> هرگز از سرور خارج یا نمایش داده نمی‌شود.
                 </p>
               </div>
               {data.snapshot && (
-                <span className="text-xs tabular-nums text-teal-700 dark:text-teal-400">
-                  آخرین همگام‌سازی: {formatFaDateTime(data.snapshot.updatedAt)} · حجم تقریبی:{' '}
-                  {formatBytesFa(data.snapshot.metrics.approxBytes)}
+                <span className="text-[11px] tabular-nums text-teal-700 sm:text-xs dark:text-teal-400">
+                  {formatFaDateTime(data.snapshot.updatedAt)} · {formatBytesFa(data.snapshot.metrics.approxBytes)}
                 </span>
               )}
             </div>
 
             {!metrics ? (
-              <div className="rounded-lg border border-slate-200 bg-slate-50/70 py-8 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-400">
+              <div className="rounded-lg border border-slate-200 bg-slate-50/70 py-6 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-400">
                 هنوز هیچ اسنپ‌شات ابری برای این کاربر ذخیره نشده است.
               </div>
             ) : (
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-2 lg:grid-cols-7">
+              <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4 sm:gap-2 lg:grid-cols-7">
                 {[
                   { label: 'حساب‌ها', value: metrics.accountsCount, tone: 'bg-teal-50 text-teal-800 dark:bg-teal-950/30 dark:text-teal-300' },
                   { label: 'تراکنش‌ها', value: metrics.transactionsCount, tone: 'bg-indigo-50 text-indigo-800 dark:bg-indigo-950/30 dark:text-indigo-300' },
-                  { label: 'اقساط / برنامه‌ها', value: metrics.plansCount, tone: 'bg-violet-50 text-violet-800 dark:bg-violet-950/30 dark:text-violet-300' },
+                  { label: 'اقساط', value: metrics.plansCount, tone: 'bg-violet-50 text-violet-800 dark:bg-violet-950/30 dark:text-violet-300' },
                   { label: 'چک‌ها', value: metrics.chequesCount, tone: 'bg-amber-50 text-amber-800 dark:bg-amber-950/30 dark:text-amber-300' },
                   { label: 'بدهی / طلب', value: metrics.debtsCount, tone: 'bg-rose-50 text-rose-800 dark:bg-rose-950/30 dark:text-rose-300' },
-                  { label: 'رویدادهای دونگ', value: metrics.dongEventsCount, tone: 'bg-sky-50 text-sky-800 dark:bg-sky-950/30 dark:text-sky-300' },
+                  { label: 'دونگ', value: metrics.dongEventsCount, tone: 'bg-sky-50 text-sky-800 dark:bg-sky-950/30 dark:text-sky-300' },
                   { label: 'یادآورها', value: metrics.remindersCount, tone: 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300' },
                   { label: 'پاکت‌ها', value: metrics.pocketsCount, tone: 'bg-cyan-50 text-cyan-800 dark:bg-cyan-950/30 dark:text-cyan-300' },
                   { label: 'بودجه‌ها', value: metrics.budgetsCount, tone: 'bg-fuchsia-50 text-fuchsia-800 dark:bg-fuchsia-950/30 dark:text-fuchsia-300' },
                   { label: 'اهداف', value: metrics.goalsCount, tone: 'bg-lime-50 text-lime-800 dark:bg-lime-950/30 dark:text-lime-300' },
-                  { label: 'سرمایه‌گذاری‌ها', value: metrics.investmentsCount, tone: 'bg-orange-50 text-orange-800 dark:bg-orange-950/30 dark:text-orange-300' },
-                  { label: 'دسته‌های سفارشی', value: metrics.customCategoriesCount, tone: 'bg-teal-50 text-teal-800 dark:bg-teal-950/30 dark:text-teal-300' },
+                  { label: 'سرمایه‌ها', value: metrics.investmentsCount, tone: 'bg-orange-50 text-orange-800 dark:bg-orange-950/30 dark:text-orange-300' },
+                  { label: 'دسته‌ها', value: metrics.customCategoriesCount, tone: 'bg-teal-50 text-teal-800 dark:bg-teal-950/30 dark:text-teal-300' },
                   { label: 'آیتم‌ها', value: metrics.itemsCount, tone: 'bg-indigo-50 text-indigo-800 dark:bg-indigo-950/30 dark:text-indigo-300' },
-                  { label: 'دسته چک‌ها', value: metrics.chequeBooksCount, tone: 'bg-amber-50 text-amber-800 dark:bg-amber-950/30 dark:text-amber-300' },
-                ].map((stat) => (
-                  <div
-                    key={stat.label}
-                    className={`rounded-xl p-2.5 ${stat.tone}`}
-                  >
-                    <span className="block truncate text-[11px] opacity-80">
-                      {stat.label}
-                    </span>
-                    <span className="mt-0.5 block text-base font-bold tabular-nums">
-                      {formatFaNumber(stat.value)}
-                    </span>
-                  </div>
-                ))}
+                  { label: 'دسته چک', value: metrics.chequeBooksCount, tone: 'bg-amber-50 text-amber-800 dark:bg-amber-950/30 dark:text-amber-300' },
+                ].map((stat) => {
+                  const active = stat.value > 0;
+                  return (
+                    <div
+                      key={stat.label}
+                      className={`min-w-0 rounded-lg px-2 py-1.5 sm:rounded-xl sm:p-2.5 ${
+                        active
+                          ? stat.tone
+                          : 'bg-slate-50 text-slate-500 dark:bg-slate-950/40 dark:text-slate-400'
+                      }`}
+                    >
+                      <span className="block truncate text-[10px] opacity-80 sm:text-[11px]">
+                        {stat.label}
+                      </span>
+                      <span className={`mt-0.5 block font-bold tabular-nums ${active ? 'text-sm sm:text-base' : 'text-sm'}`}>
+                        {formatFaNumber(stat.value)}
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </section>
@@ -622,21 +712,52 @@ export function UserDetailView({
 
       {tab === 'history' && (
         <section className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-          <div className="border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+          <div className="border-b border-slate-200 px-3 py-2.5 sm:px-5 sm:py-4 dark:border-slate-800">
             <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               تاریخچه ۳۰ روزه اسنپ‌شات‌ها
             </h2>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-0.5 hidden text-xs text-slate-500 sm:block dark:text-slate-400">
               فقط تاریخ ذخیره‌سازی، حجم تقریبی و شمارش عددی موجودیت‌ها نمایش داده می‌شود. بازیابی هر نسخه، اسنپ‌شات فعلی کاربر را جایگزین می‌کند.
             </p>
           </div>
           {data.snapshotHistory.length === 0 ? (
-            <div className="flex flex-col items-center gap-2 py-12 text-xs text-slate-500 dark:text-slate-400">
+            <div className="flex flex-col items-center gap-2 py-8 text-xs text-slate-500 dark:text-slate-400">
               <History className="h-5 w-5 text-slate-400" />
               <span>هیچ نسخه تاریخچه‌ای برای این کاربر ثبت نشده است.</span>
             </div>
           ) : (
-            <div className="max-w-full overflow-x-auto">
+            <>
+            <div className="divide-y divide-slate-200 md:hidden dark:divide-slate-800">
+              {data.snapshotHistory.map((h) => (
+                <div key={h.id} className="flex items-start justify-between gap-2 px-3 py-2 text-xs">
+                  <div className="min-w-0">
+                    <p className="font-medium tabular-nums text-slate-900 dark:text-slate-100">
+                      #{h.id} · {formatFaDateTime(h.savedAt)}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                      {formatBytesFa(h.metrics.approxBytes)} · {formatFaNumber(h.metrics.accountsCount)} حساب ·{' '}
+                      {formatFaNumber(h.metrics.transactionsCount)} تراکنش
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setModalError(null);
+                      setModal({
+                        kind: 'restore-snapshot',
+                        historyId: h.id,
+                        savedAt: h.savedAt,
+                      });
+                    }}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-teal-300 px-2 py-1 text-[11px] font-medium text-teal-700 hover:bg-teal-50 dark:border-teal-800 dark:text-teal-300"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    <span>بازیابی</span>
+                  </button>
+                </div>
+              ))}
+            </div>
+            <div className="hidden max-w-full overflow-x-auto md:block">
               <table className="w-full min-w-[720px] border-collapse text-right text-xs">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50/70 text-slate-600 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-300">
@@ -692,23 +813,24 @@ export function UserDetailView({
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </section>
       )}
 
       {tab === 'sharing' && (
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+        <div className="grid grid-cols-1 gap-2 sm:gap-3 xl:grid-cols-2 xl:gap-4">
           <section className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-            <div className="border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+            <div className="border-b border-slate-200 px-3 py-2.5 sm:px-5 sm:py-4 dark:border-slate-800">
               <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                 دارایی‌های به‌اشتراک‌گذاشته‌شده ({formatFaNumber(data.sharedAssets.length)})
               </h2>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              <p className="mt-0.5 hidden text-xs text-slate-500 sm:block dark:text-slate-400">
                 بدون نمایش شماره کارت یا اطلاعات محرمانه payload
               </p>
             </div>
             {data.sharedAssets.length === 0 ? (
-              <p className="py-10 text-center text-xs text-slate-500 dark:text-slate-400">
+              <p className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
                 اشتراک‌گذاری فعالی برای این کاربر ثبت نشده است.
               </p>
             ) : (
@@ -716,7 +838,7 @@ export function UserDetailView({
                 {data.sharedAssets.map((asset) => (
                   <div
                     key={asset.id}
-                    className="flex flex-col gap-3 px-4 py-3.5 text-xs sm:flex-row sm:items-center sm:justify-between sm:px-5"
+                    className="flex flex-col gap-2 px-3 py-2 text-xs sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-3.5"
                   >
                     <div className="min-w-0">
                       <div className="font-medium text-slate-900 dark:text-slate-100">
@@ -753,16 +875,16 @@ export function UserDetailView({
           </section>
 
           <section className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-            <div className="border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+            <div className="border-b border-slate-200 px-3 py-2.5 sm:px-5 sm:py-4 dark:border-slate-800">
               <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                 رویدادهای دونگ مرتبط ({formatFaNumber(data.dongEvents.length)})
               </h2>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              <p className="mt-0.5 hidden text-xs text-slate-500 sm:block dark:text-slate-400">
                 فقط فراداده عضویت و عنوان رویداد
               </p>
             </div>
             {data.dongEvents.length === 0 ? (
-              <p className="py-10 text-center text-xs text-slate-500 dark:text-slate-400">
+              <p className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
                 این کاربر در هیچ رویداد دونگی عضو نیست.
               </p>
             ) : (
@@ -770,7 +892,7 @@ export function UserDetailView({
                 {data.dongEvents.map((ev) => (
                   <div
                     key={ev.id}
-                    className="flex items-center justify-between gap-3 px-5 py-3.5 text-xs"
+                    className="flex items-center justify-between gap-3 px-3 py-2 text-xs sm:px-5 sm:py-3.5"
                   >
                     <div className="min-w-0">
                       <p className="truncate font-medium text-slate-900 dark:text-slate-100">
@@ -793,24 +915,24 @@ export function UserDetailView({
 
       {tab === 'audit' && (
         <section className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-          <div className="border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+          <div className="border-b border-slate-200 px-3 py-2.5 sm:px-5 sm:py-4 dark:border-slate-800">
             <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               تاریخچه اقدامات پشتیبانی روی این کاربر
             </h2>
           </div>
           {data.auditTableMissing ? (
-            <div className="flex items-center gap-2 p-6 text-xs text-amber-700 dark:text-amber-300">
+            <div className="flex items-center gap-2 p-4 text-xs text-amber-700 dark:text-amber-300">
               <ShieldAlert className="h-4 w-4 shrink-0" />
               <span>جدول public.admin_audit_logs هنوز ایجاد نشده است.</span>
             </div>
           ) : data.auditLogs.length === 0 ? (
-            <p className="py-10 text-center text-xs text-slate-500 dark:text-slate-400">
+            <p className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
               هنوز هیچ اقدام پشتیبانی برای این کاربر ثبت نشده است.
             </p>
           ) : (
             <div className="divide-y divide-slate-200 dark:divide-slate-800">
               {data.auditLogs.map((log) => (
-                <div key={log.id} className="px-5 py-3.5 text-xs">
+                <div key={log.id} className="px-3 py-2 text-xs sm:px-5 sm:py-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-semibold text-slate-900 dark:text-slate-100">
                       {getAuditActionLabel(log.action)}
