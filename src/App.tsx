@@ -127,6 +127,19 @@ function AdminShell() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const handleApiBaseUrlChanged = () => {
+    setStaticHostError(null);
+    setConnectionError(null);
+    setConfigStatus(null);
+    setExpiredMessage(null);
+    setSessionTokens(null);
+    if (admin) {
+      setAdmin(null);
+      setSelectedUserId(null);
+    }
+    void checkServerStatus(0);
+  };
+
   const handleLoginSuccess = (session: SessionTokens, user: AdminUserSession) => {
     setSessionTokens(session);
     setAdmin(user);
@@ -185,6 +198,7 @@ function AdminShell() {
         staticHostError={staticHostError}
         connectionError={connectionError}
         onRetryStatus={() => void checkServerStatus(0)}
+        onApiBaseUrlChanged={handleApiBaseUrlChanged}
         expiredMessage={expiredMessage}
         isDark={isDark}
         onToggleTheme={() => setIsDark((d) => !d)}
@@ -399,6 +413,7 @@ function AdminShell() {
               onSettingsSaved={() => {
                 void checkServerStatus(0);
               }}
+              onApiBaseUrlChanged={handleApiBaseUrlChanged}
             />
           )}
         </main>

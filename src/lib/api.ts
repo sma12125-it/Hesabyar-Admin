@@ -1,13 +1,17 @@
 import type { SessionTokens } from '../types/admin';
+import { getApiBaseUrl } from './apiBaseUrl';
 
-/**
- * Optional external Express backend base URL (used when frontend is deployed
- * as a static site on GitHub Pages). Never store secrets in VITE_* variables.
- */
-export function getApiBaseUrl(): string {
-  const raw = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
-  return raw;
-}
+export {
+  API_BASE_URL_STORAGE_KEY,
+  clearApiBaseUrlOverride,
+  getApiBaseUrl,
+  getApiBaseUrlOverride,
+  getDefaultApiBaseUrl,
+  normalizeApiBaseUrl,
+  setApiBaseUrlOverride,
+  testBackendUrl,
+} from './apiBaseUrl';
+export type { BackendUrlTestResult } from './apiBaseUrl';
 
 export function resolveApiUrl(path: string): string {
   const base = getApiBaseUrl();
@@ -91,7 +95,7 @@ export async function apiRequest<T>(
   } catch {
     throw new ApiError(
       getApiBaseUrl()
-        ? 'ارتباط با سرور بک‌اند برقرار نشد. آدرس VITE_API_BASE_URL، وضعیت اجرا بودن سرور و تنظیم CORS_ALLOWED_ORIGINS را بررسی کنید.'
+        ? 'ارتباط با سرور بک‌اند برقرار نشد. آدرس سرور بک‌اند (Back4app)، وضعیت اجرا بودن سرور و تنظیم CORS_ALLOWED_ORIGINS را بررسی کنید.'
         : 'ارتباط با سرور برنامه برقرار نشد. ممکن است سرور در حال راه‌اندازی مجدد باشد.',
       0,
       'NETWORK_ERROR'
@@ -133,7 +137,7 @@ export async function apiRequest<T>(
       typeof body.error === 'string'
         ? body.error
         : isMissingStaticApi
-          ? 'سرور بک‌اند روی این دامنه در دسترس نیست. برای اجرا روی GitHub Pages، متغیر عمومی VITE_API_BASE_URL را به آدرس سرور Express متصل کنید.'
+          ? 'سرور بک‌اند روی این دامنه در دسترس نیست. آدرس سرور Back4app را در تنظیمات یا صفحه ورود وارد کنید.'
           : 'خطا در ارتباط با سرور. لطفاً دوباره تلاش کنید.',
       resp.status,
       typeof body.code === 'string'

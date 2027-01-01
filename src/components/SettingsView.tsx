@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { apiRequest, ApiError } from '../lib/api';
 import { formatFaDateTime } from '../lib/format';
+import { BackendUrlSettings } from './BackendUrlSettings';
 import type {
   AdminSettingsResponse,
   AdminSettingsSaveResponse,
@@ -25,6 +26,7 @@ import { useToast } from './ui/Toast';
 interface SettingsViewProps {
   adminEmail: string;
   onSettingsSaved?: () => void;
+  onApiBaseUrlChanged?: () => void;
 }
 
 const inputClass =
@@ -86,7 +88,7 @@ function Card({
   );
 }
 
-export function SettingsView({ adminEmail, onSettingsSaved }: SettingsViewProps) {
+export function SettingsView({ adminEmail, onSettingsSaved, onApiBaseUrlChanged }: SettingsViewProps) {
   const { pushToast } = useToast();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -389,6 +391,7 @@ export function SettingsView({ adminEmail, onSettingsSaved }: SettingsViewProps)
   if (loading) {
     return (
       <div className="space-y-4">
+        <BackendUrlSettings onApplied={onApiBaseUrlChanged} />
         <div className="h-24 animate-pulse rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900" />
         <div className="h-64 animate-pulse rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900" />
       </div>
@@ -397,16 +400,19 @@ export function SettingsView({ adminEmail, onSettingsSaved }: SettingsViewProps)
 
   if (error || !settings) {
     return (
-      <div className="rounded-xl border border-rose-200 bg-rose-50/70 p-6 text-center dark:border-rose-900/60 dark:bg-rose-950/30">
-        <p className="text-sm text-rose-800 dark:text-rose-200">{error || 'دریافت تنظیمات ناموفق بود.'}</p>
-        <button
-          type="button"
-          onClick={() => void load()}
-          className="mt-4 inline-flex items-center gap-2 rounded-lg bg-rose-600 px-4 py-2 text-xs font-medium text-white hover:bg-rose-700"
-        >
-          <RefreshCw className="h-3.5 w-3.5" />
-          <span>تلاش مجدد</span>
-        </button>
+      <div className="space-y-4">
+        <BackendUrlSettings onApplied={onApiBaseUrlChanged} />
+        <div className="rounded-xl border border-rose-200 bg-rose-50/70 p-6 text-center dark:border-rose-900/60 dark:bg-rose-950/30">
+          <p className="text-sm text-rose-800 dark:text-rose-200">{error || 'دریافت تنظیمات ناموفق بود.'}</p>
+          <button
+            type="button"
+            onClick={() => void load()}
+            className="mt-4 inline-flex items-center gap-2 rounded-lg bg-rose-600 px-4 py-2 text-xs font-medium text-white hover:bg-rose-700"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            <span>تلاش مجدد</span>
+          </button>
+        </div>
       </div>
     );
   }
@@ -456,6 +462,8 @@ export function SettingsView({ adminEmail, onSettingsSaved }: SettingsViewProps)
           می‌دهد. رمز را دوباره وارد و ذخیره کنید.
         </div>
       ) : null}
+
+      <BackendUrlSettings onApplied={onApiBaseUrlChanged} />
 
       {settings.runtimeDbOverrideActive ? (
         <div className="rounded-xl border border-teal-200 bg-teal-50/80 p-4 text-xs leading-relaxed text-teal-900 dark:border-teal-900/50 dark:bg-teal-950/30 dark:text-teal-200">
