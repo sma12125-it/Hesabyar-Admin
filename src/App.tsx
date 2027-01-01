@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react';
 import {
   Activity,
   FileText,
@@ -23,14 +23,33 @@ import { BrandMark } from './components/BrandMark';
 import { LoginView } from './components/LoginView';
 import { OverviewView } from './components/OverviewView';
 import { UsersView } from './components/UsersView';
-import { UserDetailView } from './components/UserDetailView';
-import { SharingMonitorView } from './components/SharingMonitorView';
-import { AuditLogsView } from './components/AuditLogsView';
-import { SystemHealthView } from './components/SystemHealthView';
-import { SettingsView } from './components/SettingsView';
 import { AdminSecurityModal } from './components/AdminSecurityModal';
 import { ToastProvider, useToast } from './components/ui/Toast';
-import { apiRequest, ApiError, setSessionTokens, setUnauthorizedHandler } from './lib/api';
+import { PageSkeleton } from './components/ui/Skeleton';
+import {
+  apiRequest,
+  ApiError,
+  clearAdminClientCache,
+  prefetchAdminGet,
+  setSessionTokens,
+  setUnauthorizedHandler,
+} from './lib/api';
+
+const UserDetailView = lazy(() =>
+  import('./components/UserDetailView').then((mod) => ({ default: mod.UserDetailView }))
+);
+const SharingMonitorView = lazy(() =>
+  import('./components/SharingMonitorView').then((mod) => ({ default: mod.SharingMonitorView }))
+);
+const AuditLogsView = lazy(() =>
+  import('./components/AuditLogsView').then((mod) => ({ default: mod.AuditLogsView }))
+);
+const SystemHealthView = lazy(() =>
+  import('./components/SystemHealthView').then((mod) => ({ default: mod.SystemHealthView }))
+);
+const SettingsView = lazy(() =>
+  import('./components/SettingsView').then((mod) => ({ default: mod.SettingsView }))
+);
 import type {
   AdminUserSession,
   AuthConfigStatus,
@@ -73,6 +92,7 @@ function AdminShell() {
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
+      clearAdminClientCache();
       setAdmin(null);
       setSelectedUserId(null);
       setExpiredMessage('نشست شما منقضی شده است. لطفاً دوباره وارد شوید.');
@@ -146,6 +166,8 @@ function AdminShell() {
     setExpiredMessage(null);
     setActivePage('overview');
     setSelectedUserId(null);
+    prefetchAdminGet('/api/admin/overview');
+    prefetchAdminGet('/api/admin/users?search=&filter=all&sortBy=created_at&sortDir=desc&page=1&limit=20');
   };
 
   const handleLogout = async () => {
@@ -155,6 +177,7 @@ function AdminShell() {
       // ignore logout transport error
     }
     setSessionTokens(null);
+    clearAdminClientCache();
     setAdmin(null);
     setSelectedUserId(null);
     setExpiredMessage(null);
@@ -207,13 +230,62 @@ function AdminShell() {
     );
   }
 
-  const navItems: Array<{ id: NavPage; label: string; shortLabel: string; icon: typeof LayoutDashboard }> = [
-    { id: 'overview', label: 'داشبورد خلاصه', shortLabel: 'داشبورد', icon: LayoutDashboard },
-    { id: 'users', label: 'مدیریت کاربران', shortLabel: 'کاربران', icon: Users },
-    { id: 'sharing', label: 'اشتراک‌گذاری و دونگ', shortLabel: 'اشتراک', icon: Share2 },
-    { id: 'audit', label: 'تاریخچه اقدامات', shortLabel: 'گزارش', icon: FileText },
-    { id: 'health', label: 'وضعیت سیستم', shortLabel: 'سیستم', icon: Activity },
-    { id: 'settings', label: 'تنظیمات', shortLabel: 'تنظیمات', icon: Settings },
+  const navItems: Array<{
+    id: NavPage;
+    label: string;
+    shortLabel: string;
+    icon: typeof LayoutDashboard;
+    activeClass: string;
+    iconClass: string;
+  }> = [
+    {
+      id: 'overview',
+      label: 'داشبورد خلاصه',
+      shortLabel: 'داشبورد',
+      icon: LayoutDashboard,
+      activeClass: 'bg-teal-500/15 text-teal-800 dark:bg-teal-400/15 dark:text-teal-300',
+      iconClass: 'text-teal-600 dark:text-teal-400',
+    },
+    {
+      id: 'users',
+      label: 'مدیریت کاربران',
+      shortLabel: 'کاربران',
+      icon: Users,
+      activeClass: 'bg-indigo-500/15 text-indigo-800 dark:bg-indigo-400/15 dark:text-indigo-300',
+      iconClass: 'text-indigo-600 dark:text-indigo-400',
+    },
+    {
+      id: 'sharing',
+      label: 'اشتراک‌گذاری و دونگ',
+      shortLabel: 'اشتراک',
+      icon: Share2,
+      activeClass: 'bg-violet-500/15 text-violet-800 dark:bg-violet-400/15 dark:text-violet-300',
+      iconClass: 'text-violet-600 dark:text-violet-400',
+    },
+    {
+      id: 'audit',
+      label: 'تاریخچه اقدامات',
+      shortLabel: 'گزارش',
+      icon: FileText,
+      activeClass: 'bg-amber-500/15 text-amber-800 dark:bg-amber-400/15 dark:text-amber-300',
+      iconClass: 'text-amber-600 dark:text-amber-400',
+    },
+    {
+      id: 'health',
+      label: 'وضعیت سیستم',
+      shortLabel: 'سیستم',
+      icon: Activity,
+      activeClass: 'bg-emerald-500/15 text-emerald-800 dark:bg-emerald-400/15 dark:text-emerald-300',
+      iconClass: 'text-emerald-600 dark:text-emerald-400',
+    },
+    {
+      id: 'settings',
+      label: 'تنظیمات',
+      shortLabel: 'تنظیمات',
+      icon: Settings,
+      activeClass: 'bg-sky-500/15 text-sky-800 dark:bg-sky-400/15 dark:text-sky-300',
+      iconClass: 'text-sky-600 dark:text-sky-400',
+    },
   ];
 
   const mobilePrimaryNav = navItems.filter((item) =>
@@ -222,7 +294,8 @@ function AdminShell() {
 
   const renderSidebarContent = () => (
     <div className="flex h-full flex-col">
-      <div className="safe-pt flex items-center justify-between border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+      <div className="hy-brand-bar h-1 w-full" />
+      <div className="safe-pt flex items-center justify-between border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
         <div className="flex items-center gap-2.5 min-w-0">
           <BrandMark className="h-8 w-8 shrink-0" />
           <div className="min-w-0">
@@ -253,13 +326,13 @@ function AdminShell() {
               key={item.id}
               type="button"
               onClick={() => navigateTo(item.id)}
-              className={`flex w-full min-w-0 items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors lg:px-3.5 ${
+              className={`flex w-full min-w-0 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors lg:px-3.5 ${
                 active
-                  ? 'bg-teal-700/10 text-teal-800 dark:bg-teal-500/15 dark:text-teal-300'
+                  ? item.activeClass
                   : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-slate-100'
               }`}
             >
-              <Icon className="h-4 w-4 shrink-0" />
+              <Icon className={`h-4 w-4 shrink-0 ${active ? '' : item.iconClass}`} />
               <span className="truncate">{item.label}</span>
             </button>
           );
@@ -297,9 +370,9 @@ function AdminShell() {
   );
 
   return (
-    <div className="min-h-dvh max-w-full overflow-x-clip bg-slate-50 dark:bg-slate-950">
+    <div className="min-h-dvh max-w-full overflow-x-clip bg-transparent">
       {/* Tablet/Desktop Fixed Right Sidebar */}
-      <aside className="fixed inset-y-0 right-0 z-30 hidden w-56 border-l border-slate-200 bg-white md:block lg:w-64 dark:border-slate-800 dark:bg-slate-900">
+      <aside className="fixed inset-y-0 right-0 z-30 hidden w-56 border-l border-slate-200/80 bg-white/90 backdrop-blur-md md:block lg:w-64 dark:border-slate-800 dark:bg-slate-900/90">
         {renderSidebarContent()}
       </aside>
 
@@ -318,13 +391,14 @@ function AdminShell() {
 
       {/* Main Content Area */}
       <div className="flex min-h-dvh min-w-0 flex-col md:pr-56 lg:pr-64">
-        <header className="safe-pt sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900/95">
+        <header className="safe-pt sticky top-0 z-20 border-b border-slate-200/80 bg-white/90 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/90">
+          <div className="hy-brand-bar h-0.5 w-full" />
           <div className="flex h-14 items-center justify-between gap-2 px-3 sm:h-16 sm:gap-4 sm:px-6">
           <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 md:hidden dark:border-slate-800 dark:text-slate-300"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-700 md:hidden dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300"
               aria-label="باز کردن منو"
             >
               <Menu className="h-4 w-4" />
@@ -347,7 +421,7 @@ function AdminShell() {
                 value={quickSearch}
                 onChange={(e) => setQuickSearch(e.target.value)}
                 placeholder="جستجوی سریع کاربر (ایمیل، handle، نام)..."
-                className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-3 pr-9 text-slate-900 outline-none transition-colors focus:border-teal-600 focus:bg-white focus:ring-2 focus:ring-teal-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 py-1.5 pl-3 pr-9 text-slate-900 outline-none transition-colors focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
             </form>
           </div>
@@ -378,7 +452,8 @@ function AdminShell() {
           </div>
         </header>
 
-        <main className="mx-auto w-full min-w-0 max-w-[1360px] flex-1 px-3 py-4 pb-24 sm:px-6 sm:py-6 md:pb-6">
+        <main className="mx-auto w-full min-w-0 max-w-[1360px] flex-1 px-3 py-3 pb-20 sm:px-6 sm:py-5 md:pb-6">
+          <Suspense fallback={<PageSkeleton />}>
           {activePage === 'overview' && (
             <OverviewView
               isDark={isDark}
@@ -429,6 +504,7 @@ function AdminShell() {
               onApiBaseUrlChanged={handleApiBaseUrlChanged}
             />
           )}
+          </Suspense>
         </main>
       </div>
 
@@ -436,7 +512,7 @@ function AdminShell() {
         className="safe-pb fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur-sm md:hidden dark:border-slate-800 dark:bg-slate-900/95"
         aria-label="ناوبری اصلی"
       >
-        <div className="grid grid-cols-5">
+        <div className="grid grid-cols-4" data-mobile-nav="true">
           {mobilePrimaryNav.map((item) => {
             const Icon = item.icon;
             const active = activePage === item.id && !(item.id === 'users' && selectedUserId);
@@ -446,28 +522,20 @@ function AdminShell() {
                 type="button"
                 onClick={() => navigateTo(item.id)}
                 className={`flex min-w-0 flex-col items-center gap-0.5 px-1 py-2 text-[10px] font-medium ${
-                  active
-                    ? 'text-teal-800 dark:text-teal-300'
-                    : 'text-slate-500 dark:text-slate-400'
+                  active ? item.iconClass : 'text-slate-500 dark:text-slate-400'
                 }`}
               >
-                <Icon className="h-4 w-4 shrink-0" />
+                <span
+                  className={`inline-flex h-7 w-7 items-center justify-center rounded-full ${
+                    active ? item.activeClass : ''
+                  }`}
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                </span>
                 <span className="truncate">{item.shortLabel}</span>
               </button>
             );
           })}
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen(true)}
-            className={`flex min-w-0 flex-col items-center gap-0.5 px-1 py-2 text-[10px] font-medium ${
-              activePage === 'health' || activePage === 'settings' || mobileMenuOpen
-                ? 'text-teal-800 dark:text-teal-300'
-                : 'text-slate-500 dark:text-slate-400'
-            }`}
-          >
-            <Menu className="h-4 w-4 shrink-0" />
-            <span>بیشتر</span>
-          </button>
         </div>
       </nav>
 

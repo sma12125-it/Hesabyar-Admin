@@ -17,7 +17,7 @@ import {
   Unlink,
   Lock,
 } from 'lucide-react';
-import { apiRequest, ApiError } from '../lib/api';
+import { ApiError, apiGetSwr, apiRequest, peekAdminCache } from '../lib/api';
 import {
   formatBytesFa,
   formatFaDateTime,
@@ -34,6 +34,8 @@ import type {
 } from '../types/admin';
 import { ConfirmActionModal } from './ui/ConfirmActionModal';
 import { useToast } from './ui/Toast';
+import { ActionMenu } from './ui/ActionMenu';
+import { StatusPill, UserAvatar } from './ui/UserAvatar';
 
 interface UserDetailViewProps {
   userId: string;
@@ -64,8 +66,10 @@ export function UserDetailView({
   onUserDeleted,
 }: UserDetailViewProps) {
   const { pushToast } = useToast();
-  const [data, setData] = useState<UserDetailResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<UserDetailResponse | null>(() =>
+    peekAdminCache<UserDetailResponse>(`/api/admin/users/${userId}`)
+  );
+  const [loading, setLoading] = useState(() => !peekAdminCache(`/api/admin/users/${userId}`));
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<DetailTab>('overview');
 
@@ -81,11 +85,16 @@ export function UserDetailView({
   const [generatedPassword, setGeneratedPassword] = useState<string | null>(null);
   const [copiedPass, setCopiedPass] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (fresh = false) => {
     setError(null);
     try {
-      const res = await apiRequest<UserDetailResponse>(`/api/admin/users/${userId}`);
+      const res = await apiGetSwr<UserDetailResponse>(`/api/admin/users/${userId}`, {
+        fresh,
+        onCache: (cached) => {
+          setData(cached);
+          setLoading(false);
+        },
+      });
       setData(res);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'خطا در دریافت جزئیات کاربر');
@@ -230,7 +239,7 @@ export function UserDetailView({
         return;
       }
 
-      await load();
+      await load(true);
     } catch (err) {
       setModalError(err instanceof ApiError ? err.message : 'اجرای عملیات ناموفق بود.');
     } finally {
@@ -238,7 +247,7 @@ export function UserDetailView({
     }
   };
 
-  if (loading) {
+  if (loading && !data) {
     return (
       <div className="space-y-5">
         <div className="h-24 animate-pulse rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900" />
@@ -275,158 +284,125 @@ export function UserDetailView({
   const metrics = data.snapshot?.metrics;
 
   return (
-    <div className="min-w-0 space-y-4 sm:space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="min-w-0 space-y-3">
+      <div className="flex items-center justify-between gap-3">
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 transition-colors hover:text-teal-700 dark:text-slate-400 dark:hover:text-teal-400"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 transition-colors hover:text-indigo-700 dark:text-slate-400 dark:hover:text-indigo-300"
         >
           <ArrowRight className="h-4 w-4" />
-          <span>بازگشت به فهرست کاربران</span>
+          <span>بازگشت</span>
         </button>
         <button
           type="button"
-          onClick={load}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+          onClick={() => void load(true)}
+          className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"
         >
           <RefreshCw className="h-3.5 w-3.5" />
-          <span>بروزرسانی</span>
+          <span className="hidden sm:inline">بروزرسانی</span>
         </button>
       </div>
 
-      {/* User Header */}
-      <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <h1 className="break-words text-lg font-bold text-slate-900 sm:text-xl dark:text-slate-100">{displayName}</h1>
-              {data.profile?.handle && (
-                <span className="ltr-inline font-mono text-sm text-teal-700 dark:text-teal-400">
-                  @{data.profile.handle}
-                </span>
-              )}
-            </div>
-            <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-600 dark:text-slate-400">
-              <span className="ltr-inline max-w-full break-all font-mono">{data.auth.email || 'بدون ایمیل'}</span>
-              <span aria-hidden="true">·</span>
-              <span className="ltr-inline max-w-full break-all font-mono">{data.auth.id}</span>
-              <span aria-hidden="true">·</span>
+      <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <div className="h-1 bg-gradient-to-l from-indigo-500 to-teal-500" />
+        <div className="flex min-w-0 items-center gap-3 p-3 sm:p-4">
+          <UserAvatar name={displayName} banned={data.auth.isBanned} />
+          <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 items-center gap-2">
+              <h1 className="truncate text-base font-bold text-slate-900 dark:text-slate-100">{displayName}</h1>
               {data.auth.isBanned ? (
-                <span className="font-semibold text-rose-600 dark:text-rose-400">
-                  مسدود (تا {formatFaDateTime(data.auth.bannedUntil)})
-                </span>
+                <StatusPill tone="danger">مسدود</StatusPill>
               ) : data.auth.emailConfirmedAt ? (
-                <span className="font-semibold text-emerald-700 dark:text-emerald-400">
-                  فعال · ایمیل تأییدشده
-                </span>
+                <StatusPill tone="success">فعال</StatusPill>
               ) : (
-                <span className="font-semibold text-amber-700 dark:text-amber-400">
-                  ایمیل تأییدنشده
-                </span>
+                <StatusPill tone="warning">تأییدنشده</StatusPill>
               )}
             </div>
+            <p className="truncate text-[11px] text-slate-500 ltr-inline text-right dark:text-slate-400">
+              {data.auth.email || 'بدون ایمیل'}
+              {data.profile?.handle ? ` · @${data.profile.handle}` : ''}
+            </p>
           </div>
-
-          {/* Support actions bar */}
-          <div className="flex max-w-full flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setModalError(null);
-                setModal({ kind: 'send-reset' });
-              }}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3 py-2 text-xs font-medium text-white hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 whitespace-nowrap"
-            >
-              <KeyRound className="h-3.5 w-3.5" />
-              <span>لینک بازیابی رمز</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setModalError(null);
-                setModal({ kind: 'temp-password' });
-              }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 whitespace-nowrap"
-            >
-              <Lock className="h-3.5 w-3.5" />
-              <span>رمز عبور موقت</span>
-            </button>
-
-            {!data.auth.emailConfirmedAt && (
-              <button
-                type="button"
-                onClick={() => {
+          <ActionMenu
+            ariaLabel="اقدامات کاربر"
+            items={[
+              {
+                id: 'reset',
+                label: 'لینک بازیابی رمز',
+                icon: <KeyRound className="h-3.5 w-3.5" />,
+                onSelect: () => {
+                  setModalError(null);
+                  setModal({ kind: 'send-reset' });
+                },
+              },
+              {
+                id: 'temp',
+                label: 'رمز عبور موقت',
+                icon: <Lock className="h-3.5 w-3.5" />,
+                onSelect: () => {
+                  setModalError(null);
+                  setModal({ kind: 'temp-password' });
+                },
+              },
+              {
+                id: 'confirm',
+                label: 'تأیید دستی ایمیل',
+                hidden: Boolean(data.auth.emailConfirmedAt),
+                icon: <MailCheck className="h-3.5 w-3.5" />,
+                onSelect: () => {
                   setModalError(null);
                   setModal({ kind: 'confirm-email' });
-                }}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-white px-3 py-2 text-xs font-medium text-emerald-700 hover:bg-emerald-50 dark:border-emerald-800 dark:bg-slate-900 dark:text-emerald-400 dark:hover:bg-emerald-950/30 whitespace-nowrap"
-              >
-                <MailCheck className="h-3.5 w-3.5" />
-                <span>تأیید دستی ایمیل</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={openEditProfile}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 whitespace-nowrap"
-            >
-              <Pencil className="h-3.5 w-3.5" />
-              <span>ویرایش پروفایل</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setModalError(null);
-                setModal({ kind: 'sign-out' });
-              }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 whitespace-nowrap"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              <span>خروج اجباری</span>
-            </button>
-
-            {data.auth.isBanned ? (
-              <button
-                type="button"
-                onClick={() => {
+                },
+              },
+              {
+                id: 'edit',
+                label: 'ویرایش پروفایل',
+                icon: <Pencil className="h-3.5 w-3.5" />,
+                onSelect: openEditProfile,
+              },
+              {
+                id: 'signout',
+                label: 'خروج اجباری',
+                icon: <LogOut className="h-3.5 w-3.5" />,
+                onSelect: () => {
                   setModalError(null);
-                  setModal({ kind: 'unban' });
-                }}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-white px-3 py-2 text-xs font-medium text-emerald-700 hover:bg-emerald-50 dark:border-emerald-800 dark:bg-slate-900 dark:text-emerald-400 whitespace-nowrap"
-              >
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                <span>رفع مسدودیت</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
+                  setModal({ kind: 'sign-out' });
+                },
+              },
+              data.auth.isBanned
+                ? {
+                    id: 'unban',
+                    label: 'رفع مسدودیت',
+                    tone: 'success',
+                    icon: <CheckCircle2 className="h-3.5 w-3.5" />,
+                    onSelect: () => {
+                      setModalError(null);
+                      setModal({ kind: 'unban' });
+                    },
+                  }
+                : {
+                    id: 'ban',
+                    label: 'مسدودسازی',
+                    tone: 'danger',
+                    icon: <Ban className="h-3.5 w-3.5" />,
+                    onSelect: () => {
+                      setModalError(null);
+                      setModal({ kind: 'ban' });
+                    },
+                  },
+              {
+                id: 'delete',
+                label: 'حذف حساب',
+                tone: 'danger',
+                icon: <Trash2 className="h-3.5 w-3.5" />,
+                onSelect: () => {
                   setModalError(null);
-                  setModal({ kind: 'ban' });
-                }}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 py-2 text-xs font-medium text-amber-700 hover:bg-amber-50 dark:border-amber-800 dark:bg-slate-900 dark:text-amber-400 whitespace-nowrap"
-              >
-                <Ban className="h-3.5 w-3.5" />
-                <span>مسدودسازی</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => {
-                setModalError(null);
-                setModal({ kind: 'delete-user' });
-              }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-rose-300 bg-white px-3 py-2 text-xs font-medium text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:bg-slate-900 dark:text-rose-400 dark:hover:bg-rose-950/30 whitespace-nowrap"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              <span>حذف حساب</span>
-            </button>
-          </div>
+                  setModal({ kind: 'delete-user' });
+                },
+              },
+            ]}
+          />
         </div>
       </div>
 
@@ -471,7 +447,7 @@ export function UserDetailView({
       )}
 
       {/* Tabs */}
-      <div className="flex max-w-full items-center gap-1 overflow-x-auto border-b border-slate-200 dark:border-slate-800">
+      <div className="flex max-w-full items-center gap-1 overflow-x-auto rounded-xl bg-slate-100/80 p-1 dark:bg-slate-800/70">
         {(
           [
             { id: 'overview', label: 'نمای کلی و سلامت سینک' },
@@ -493,10 +469,10 @@ export function UserDetailView({
             key={t.id}
             type="button"
             onClick={() => setTab(t.id)}
-            className={`border-b-2 px-4 py-2.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+            className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
               tab === t.id
-                ? 'border-teal-700 text-teal-700 dark:border-teal-400 dark:text-teal-300'
-                : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                ? 'bg-white text-indigo-700 shadow-sm dark:bg-slate-900 dark:text-indigo-300'
+                : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
             }`}
           >
             {t.label}
@@ -609,31 +585,31 @@ export function UserDetailView({
                 هنوز هیچ اسنپ‌شات ابری برای این کاربر ذخیره نشده است.
               </div>
             ) : (
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3 lg:grid-cols-7">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-2 lg:grid-cols-7">
                 {[
-                  { label: 'حساب‌ها', value: metrics.accountsCount },
-                  { label: 'تراکنش‌ها', value: metrics.transactionsCount },
-                  { label: 'اقساط / برنامه‌ها', value: metrics.plansCount },
-                  { label: 'چک‌ها', value: metrics.chequesCount },
-                  { label: 'بدهی / طلب', value: metrics.debtsCount },
-                  { label: 'رویدادهای دونگ', value: metrics.dongEventsCount },
-                  { label: 'یادآورها', value: metrics.remindersCount },
-                  { label: 'پاکت‌ها', value: metrics.pocketsCount },
-                  { label: 'بودجه‌ها', value: metrics.budgetsCount },
-                  { label: 'اهداف', value: metrics.goalsCount },
-                  { label: 'سرمایه‌گذاری‌ها', value: metrics.investmentsCount },
-                  { label: 'دسته‌های سفارشی', value: metrics.customCategoriesCount },
-                  { label: 'آیتم‌ها', value: metrics.itemsCount },
-                  { label: 'دسته چک‌ها', value: metrics.chequeBooksCount },
+                  { label: 'حساب‌ها', value: metrics.accountsCount, tone: 'bg-teal-50 text-teal-800 dark:bg-teal-950/30 dark:text-teal-300' },
+                  { label: 'تراکنش‌ها', value: metrics.transactionsCount, tone: 'bg-indigo-50 text-indigo-800 dark:bg-indigo-950/30 dark:text-indigo-300' },
+                  { label: 'اقساط / برنامه‌ها', value: metrics.plansCount, tone: 'bg-violet-50 text-violet-800 dark:bg-violet-950/30 dark:text-violet-300' },
+                  { label: 'چک‌ها', value: metrics.chequesCount, tone: 'bg-amber-50 text-amber-800 dark:bg-amber-950/30 dark:text-amber-300' },
+                  { label: 'بدهی / طلب', value: metrics.debtsCount, tone: 'bg-rose-50 text-rose-800 dark:bg-rose-950/30 dark:text-rose-300' },
+                  { label: 'رویدادهای دونگ', value: metrics.dongEventsCount, tone: 'bg-sky-50 text-sky-800 dark:bg-sky-950/30 dark:text-sky-300' },
+                  { label: 'یادآورها', value: metrics.remindersCount, tone: 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300' },
+                  { label: 'پاکت‌ها', value: metrics.pocketsCount, tone: 'bg-cyan-50 text-cyan-800 dark:bg-cyan-950/30 dark:text-cyan-300' },
+                  { label: 'بودجه‌ها', value: metrics.budgetsCount, tone: 'bg-fuchsia-50 text-fuchsia-800 dark:bg-fuchsia-950/30 dark:text-fuchsia-300' },
+                  { label: 'اهداف', value: metrics.goalsCount, tone: 'bg-lime-50 text-lime-800 dark:bg-lime-950/30 dark:text-lime-300' },
+                  { label: 'سرمایه‌گذاری‌ها', value: metrics.investmentsCount, tone: 'bg-orange-50 text-orange-800 dark:bg-orange-950/30 dark:text-orange-300' },
+                  { label: 'دسته‌های سفارشی', value: metrics.customCategoriesCount, tone: 'bg-teal-50 text-teal-800 dark:bg-teal-950/30 dark:text-teal-300' },
+                  { label: 'آیتم‌ها', value: metrics.itemsCount, tone: 'bg-indigo-50 text-indigo-800 dark:bg-indigo-950/30 dark:text-indigo-300' },
+                  { label: 'دسته چک‌ها', value: metrics.chequeBooksCount, tone: 'bg-amber-50 text-amber-800 dark:bg-amber-950/30 dark:text-amber-300' },
                 ].map((stat) => (
                   <div
                     key={stat.label}
-                    className="rounded-lg border border-slate-200/80 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/40"
+                    className={`rounded-xl p-2.5 ${stat.tone}`}
                   >
-                    <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                    <span className="block truncate text-[11px] opacity-80">
                       {stat.label}
                     </span>
-                    <span className="mt-1 block text-lg font-bold tabular-nums text-slate-900 dark:text-slate-100">
+                    <span className="mt-0.5 block text-base font-bold tabular-nums">
                       {formatFaNumber(stat.value)}
                     </span>
                   </div>

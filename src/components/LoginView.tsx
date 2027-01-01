@@ -134,7 +134,8 @@ export function LoginView({
   };
 
   return (
-    <div className="flex min-h-dvh max-w-full flex-col overflow-x-clip bg-slate-50 dark:bg-slate-950">
+    <div className="flex min-h-dvh max-w-full flex-col overflow-x-clip bg-transparent">
+      <div className="hy-brand-bar h-1 w-full" />
       <header className="safe-pt flex items-center justify-between gap-3 px-4 py-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-2.5">
           <BrandMark className="h-8 w-8 shrink-0" />
@@ -153,7 +154,9 @@ export function LoginView({
       </header>
 
       <main className="safe-pb flex flex-1 items-center justify-center px-4 py-8 sm:py-10">
-        <div className="w-full min-w-0 max-w-md rounded-2xl border border-slate-200 bg-white p-5 sm:p-7 dark:border-slate-800 dark:bg-slate-900">
+        <div className="w-full min-w-0 max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lg shadow-indigo-500/5 dark:border-slate-800 dark:bg-slate-900">
+          <div className="hy-brand-bar h-1.5 w-full" />
+          <div className="p-5 sm:p-7">
           <div className="mb-6">
             <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">
               {mfaPending ? 'تأیید ورود دومرحله‌ای' : 'ورود به پنل مدیریت'}
@@ -361,7 +364,7 @@ export function LoginView({
                   Boolean(connectionError) ||
                   (configStatus !== null && !configStatus.configured)
                 }
-                className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-teal-800 disabled:cursor-not-allowed disabled:bg-teal-700/45 dark:bg-teal-600 dark:hover:bg-teal-500"
+                className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-l from-teal-600 to-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-45"
               >
                 {submitting ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -411,7 +414,7 @@ export function LoginView({
                 <button
                   type="submit"
                   disabled={submitting || mfaCode.length !== 6}
-                  className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-teal-800 disabled:cursor-not-allowed disabled:bg-teal-700/45 dark:bg-teal-600 dark:hover:bg-teal-500 whitespace-nowrap"
+                  className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-l from-teal-600 to-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
                 >
                   {submitting ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -451,6 +454,7 @@ export function LoginView({
           <p className="mt-6 border-t border-slate-200 pt-4 text-center text-[11px] leading-relaxed text-slate-500 dark:border-slate-800 dark:text-slate-400">
             تمامی درخواست‌ها در سمت سرور اعتبارسنجی می‌شوند و نشست‌ها فقط در حافظه موقت مرورگر نگهداری می‌گردند.
           </p>
+          </div>
         </div>
       </main>
     </div>
