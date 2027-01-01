@@ -141,6 +141,7 @@ export const SHARED_KIND_LABELS: Record<string, string> = {
   installment: 'قسط',
   debt: 'بدهی / طلب',
   cheque: 'چک',
+  dong: 'رویداد دونگ',
   unknown: 'نامشخص',
 };
 

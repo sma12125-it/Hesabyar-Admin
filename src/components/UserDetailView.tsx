@@ -35,6 +35,7 @@ import type {
 import { ConfirmActionModal } from './ui/ConfirmActionModal';
 import { useToast } from './ui/Toast';
 import { ActionMenu } from './ui/ActionMenu';
+import { AuditDetailCard } from './ui/AuditDetailCard';
 import { StatusPill, UserAvatar } from './ui/UserAvatar';
 
 interface UserDetailViewProps {
@@ -945,13 +946,8 @@ export function UserDetailView({
                   </div>
                   <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
                     توسط: <span className="ltr-inline font-mono">{log.admin_email}</span>
-                    {typeof log.details?.reason === 'string' && (
-                      <>
-                        <span className="mx-2">·</span>
-                        <span>دلیل: {log.details.reason}</span>
-                      </>
-                    )}
                   </div>
+                  <AuditDetailCard details={log.details} />
                 </div>
               ))}
             </div>
