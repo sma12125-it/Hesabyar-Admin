@@ -57,6 +57,7 @@ const FIELD_LABELS: Record<string, string> = {
   sent: 'ارسال شد',
   error: 'خطا',
   expiresInHours: 'مهلت اعتبار لینک (ساعت)',
+  expiresInSec: 'مهلت اعتبار لینک (ثانیه)',
   method: 'روش',
 };
 
@@ -73,6 +74,7 @@ const VALUE_LABELS: Record<string, string> = {
   permanent: 'دائمی',
   unban: 'رفع مسدودیت',
   self_service_link: 'لینک تأیید کاربر',
+  self_service_request: 'درخواست حذف از برنامه اصلی',
 };
 
 const KIND_KEYS = new Set(['kind', 'assetKind', 'asset_kind']);

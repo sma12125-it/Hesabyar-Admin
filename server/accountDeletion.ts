@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { getAdminClient, isTableMissingError } from './supabase.ts';
 
 export const ACCOUNT_DELETION_TOKEN_TTL_HOURS = 24;
+export const SELF_SERVICE_DELETION_TTL_SEC = 1800;
 const TOKEN_BYTES = 32;
 const TOKEN_HEX_REGEX = /^[a-f0-9]{64}$/i;
 
@@ -37,11 +38,16 @@ export async function createAccountDeletionToken(params: {
   userId: string;
   email: string;
   createdBy: string;
+  ttlMs?: number;
 }): Promise<{ rawToken: string; expiresAt: string }> {
   const admin = getAdminClient();
   const rawToken = crypto.randomBytes(TOKEN_BYTES).toString('hex');
   const tokenHash = hashAccountDeletionToken(rawToken);
-  const expiresAt = new Date(Date.now() + ACCOUNT_DELETION_TOKEN_TTL_HOURS * 60 * 60 * 1000).toISOString();
+  const ttlMs =
+    typeof params.ttlMs === 'number' && Number.isFinite(params.ttlMs) && params.ttlMs > 0
+      ? params.ttlMs
+      : ACCOUNT_DELETION_TOKEN_TTL_HOURS * 60 * 60 * 1000;
+  const expiresAt = new Date(Date.now() + ttlMs).toISOString();
 
   const { error: invalidateError } = await admin
     .from('account_deletion_tokens')

@@ -8,7 +8,8 @@ import compression from 'compression';
 import authRoutes from './server/routes/auth.ts';
 import adminRoutes from './server/routes/admin.ts';
 import accountDeletionPublicRoutes from './server/routes/accountDeletionPublic.ts';
-import { getAllowedCorsOrigins } from './server/config.ts';
+import deleteAccountApiRoutes from './server/routes/deleteAccountApi.ts';
+import { getAllowedCorsOrigins, HESABYAR_PAGES_ORIGIN } from './server/config.ts';
 import { ensureSettingsLoaded } from './server/settingsStore.ts';
 
 dotenv.config();
@@ -79,7 +80,8 @@ async function startServer() {
     if (origin && typeof origin === 'string') {
       const normalized = origin.trim().replace(/\/+$/, '');
       const allowedOrigins = getAllowedCorsOrigins();
-      if (allowedOrigins.includes(normalized)) {
+      const deleteAccountApi = (req.originalUrl || '').startsWith('/api/v1/auth/delete-account');
+      if (allowedOrigins.includes(normalized) || (deleteAccountApi && normalized === HESABYAR_PAGES_ORIGIN)) {
         res.setHeader('Access-Control-Allow-Origin', normalized);
         res.setHeader('Vary', 'Origin');
         res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,DELETE,OPTIONS');
@@ -99,6 +101,7 @@ async function startServer() {
 
   app.use('/api/auth', authRoutes);
   app.use('/api/admin', adminRoutes);
+  app.use('/api/v1/auth/delete-account', deleteAccountApiRoutes);
   app.use(accountDeletionPublicRoutes);
 
   app.use('/api/*', (_req, res) => {
