@@ -275,7 +275,7 @@ export function UserDetailView({
   const metrics = data.snapshot?.metrics;
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-4 sm:space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <button
           type="button"
@@ -296,11 +296,11 @@ export function UserDetailView({
       </div>
 
       {/* User Header */}
-      <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+      <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0">
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">{displayName}</h1>
+              <h1 className="break-words text-lg font-bold text-slate-900 sm:text-xl dark:text-slate-100">{displayName}</h1>
               {data.profile?.handle && (
                 <span className="ltr-inline font-mono text-sm text-teal-700 dark:text-teal-400">
                   @{data.profile.handle}
@@ -308,9 +308,9 @@ export function UserDetailView({
               )}
             </div>
             <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-600 dark:text-slate-400">
-              <span className="ltr-inline font-mono">{data.auth.email || 'بدون ایمیل'}</span>
+              <span className="ltr-inline max-w-full break-all font-mono">{data.auth.email || 'بدون ایمیل'}</span>
               <span aria-hidden="true">·</span>
-              <span className="ltr-inline font-mono">{data.auth.id}</span>
+              <span className="ltr-inline max-w-full break-all font-mono">{data.auth.id}</span>
               <span aria-hidden="true">·</span>
               {data.auth.isBanned ? (
                 <span className="font-semibold text-rose-600 dark:text-rose-400">
@@ -329,7 +329,7 @@ export function UserDetailView({
           </div>
 
           {/* Support actions bar */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex max-w-full flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => {
@@ -442,8 +442,8 @@ export function UserDetailView({
                 لطفاً این رمز را به‌صورت امن در اختیار کاربر بگذارید و تأکید کنید بلافاصله پس از ورود رمز خود را تغییر دهد.
               </p>
             </div>
-            <div className="flex items-center gap-2">
-              <code className="rounded-lg border border-teal-200 bg-white px-3 py-1.5 font-mono text-sm font-semibold text-slate-900 dark:border-teal-700 dark:bg-slate-950 dark:text-teal-100 ltr-inline">
+            <div className="flex max-w-full flex-wrap items-center gap-2">
+              <code className="max-w-full break-all rounded-lg border border-teal-200 bg-white px-3 py-1.5 font-mono text-sm font-semibold text-slate-900 dark:border-teal-700 dark:bg-slate-950 dark:text-teal-100 ltr-inline">
                 {generatedPassword}
               </code>
               <button
@@ -471,7 +471,7 @@ export function UserDetailView({
       )}
 
       {/* Tabs */}
-      <div className="flex flex-wrap items-center gap-1 border-b border-slate-200 dark:border-slate-800">
+      <div className="flex max-w-full items-center gap-1 overflow-x-auto border-b border-slate-200 dark:border-slate-800">
         {(
           [
             { id: 'overview', label: 'نمای کلی و سلامت سینک' },
@@ -507,7 +507,7 @@ export function UserDetailView({
       {/* Tab Content */}
       {tab === 'overview' && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+          <section className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900">
             <h2 className="mb-4 text-sm font-semibold text-slate-900 dark:text-slate-100">
               اطلاعات پروفایل عمومی
             </h2>
@@ -526,10 +526,10 @@ export function UserDetailView({
                 { label: 'درباره', value: data.profile?.about || '—' },
                 { label: 'آخرین ویرایش پروفایل', value: formatFaDateTime(data.profile?.updatedAt) },
               ].map((row) => (
-                <div key={row.label} className="flex items-center justify-between gap-4 py-2.5">
+                <div key={row.label} className="flex flex-col gap-1 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                   <dt className="text-slate-500 dark:text-slate-400">{row.label}</dt>
                   <dd
-                    className={`text-left text-slate-900 dark:text-slate-100 ${
+                    className={`min-w-0 break-all text-slate-900 sm:text-left dark:text-slate-100 ${
                       row.mono ? 'ltr-inline font-mono' : ''
                     }`}
                   >
@@ -540,7 +540,7 @@ export function UserDetailView({
             </dl>
           </section>
 
-          <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+          <section className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900">
             <h2 className="mb-4 text-sm font-semibold text-slate-900 dark:text-slate-100">
               متادیتای احراز هویت (Auth)
             </h2>
@@ -572,10 +572,10 @@ export function UserDetailView({
                     : 'آزاد',
                 },
               ].map((row) => (
-                <div key={row.label} className="flex items-center justify-between gap-4 py-2.5">
+                <div key={row.label} className="flex flex-col gap-1 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                   <dt className="text-slate-500 dark:text-slate-400">{row.label}</dt>
                   <dd
-                    className={`text-left text-slate-900 dark:text-slate-100 ${
+                    className={`min-w-0 break-all text-slate-900 sm:text-left dark:text-slate-100 ${
                       row.mono ? 'ltr-inline font-mono text-[11px]' : ''
                     }`}
                   >
@@ -586,7 +586,7 @@ export function UserDetailView({
             </dl>
           </section>
 
-          <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 lg:col-span-2">
+          <section className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900 lg:col-span-2">
             <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
               <div>
                 <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
@@ -609,7 +609,7 @@ export function UserDetailView({
                 هنوز هیچ اسنپ‌شات ابری برای این کاربر ذخیره نشده است.
               </div>
             ) : (
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3 lg:grid-cols-7">
                 {[
                   { label: 'حساب‌ها', value: metrics.accountsCount },
                   { label: 'تراکنش‌ها', value: metrics.transactionsCount },
@@ -660,7 +660,7 @@ export function UserDetailView({
               <span>هیچ نسخه تاریخچه‌ای برای این کاربر ثبت نشده است.</span>
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="max-w-full overflow-x-auto">
               <table className="w-full min-w-[720px] border-collapse text-right text-xs">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50/70 text-slate-600 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-300">
@@ -740,7 +740,7 @@ export function UserDetailView({
                 {data.sharedAssets.map((asset) => (
                   <div
                     key={asset.id}
-                    className="flex items-center justify-between gap-3 px-5 py-3.5 text-xs"
+                    className="flex flex-col gap-3 px-4 py-3.5 text-xs sm:flex-row sm:items-center sm:justify-between sm:px-5"
                   >
                     <div className="min-w-0">
                       <div className="font-medium text-slate-900 dark:text-slate-100">
@@ -940,7 +940,7 @@ export function UserDetailView({
             <select
               value={banDuration}
               onChange={(e) => setBanDuration(e.target.value as typeof banDuration)}
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 outline-none focus:border-teal-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
             >
               <option value="24h">۲۴ ساعت</option>
               <option value="7d">۷ روز</option>
@@ -961,7 +961,7 @@ export function UserDetailView({
                 value={editDisplayName}
                 onChange={(e) => setEditDisplayName(e.target.value)}
                 maxLength={80}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 outline-none focus:border-teal-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
             </div>
             <div>
@@ -974,7 +974,7 @@ export function UserDetailView({
                 value={editHandle}
                 onChange={(e) => setEditHandle(e.target.value.toLowerCase())}
                 placeholder="ali_reza"
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-left font-mono text-sm text-slate-900 outline-none focus:border-teal-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-left font-mono text-slate-900 outline-none focus:border-teal-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
               <p className="mt-1 text-[11px] text-slate-500">
                 فقط حروف کوچک انگلیسی، عدد و _ (شروع با حرف، ۳ تا ۲۰ کاراکتر)

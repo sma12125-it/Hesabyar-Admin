@@ -207,18 +207,22 @@ function AdminShell() {
     );
   }
 
-  const navItems: Array<{ id: NavPage; label: string; icon: typeof LayoutDashboard }> = [
-    { id: 'overview', label: 'داشبورد خلاصه', icon: LayoutDashboard },
-    { id: 'users', label: 'مدیریت کاربران', icon: Users },
-    { id: 'sharing', label: 'اشتراک‌گذاری و دونگ', icon: Share2 },
-    { id: 'audit', label: 'تاریخچه اقدامات', icon: FileText },
-    { id: 'health', label: 'وضعیت سیستم', icon: Activity },
-    { id: 'settings', label: 'تنظیمات', icon: Settings },
+  const navItems: Array<{ id: NavPage; label: string; shortLabel: string; icon: typeof LayoutDashboard }> = [
+    { id: 'overview', label: 'داشبورد خلاصه', shortLabel: 'داشبورد', icon: LayoutDashboard },
+    { id: 'users', label: 'مدیریت کاربران', shortLabel: 'کاربران', icon: Users },
+    { id: 'sharing', label: 'اشتراک‌گذاری و دونگ', shortLabel: 'اشتراک', icon: Share2 },
+    { id: 'audit', label: 'تاریخچه اقدامات', shortLabel: 'گزارش', icon: FileText },
+    { id: 'health', label: 'وضعیت سیستم', shortLabel: 'سیستم', icon: Activity },
+    { id: 'settings', label: 'تنظیمات', shortLabel: 'تنظیمات', icon: Settings },
   ];
+
+  const mobilePrimaryNav = navItems.filter((item) =>
+    item.id === 'overview' || item.id === 'users' || item.id === 'sharing' || item.id === 'audit'
+  );
 
   const renderSidebarContent = () => (
     <div className="flex h-full flex-col">
-      <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+      <div className="safe-pt flex items-center justify-between border-b border-slate-200 px-5 py-4 dark:border-slate-800">
         <div className="flex items-center gap-2.5 min-w-0">
           <BrandMark className="h-8 w-8 shrink-0" />
           <div className="min-w-0">
@@ -233,7 +237,7 @@ function AdminShell() {
         <button
           type="button"
           onClick={() => setMobileMenuOpen(false)}
-          className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 lg:hidden dark:hover:bg-slate-800"
+          className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 md:hidden dark:hover:bg-slate-800"
           aria-label="بستن منو"
         >
           <X className="h-4 w-4" />
@@ -249,14 +253,14 @@ function AdminShell() {
               key={item.id}
               type="button"
               onClick={() => navigateTo(item.id)}
-              className={`flex w-full items-center gap-3 rounded-lg px-3.5 py-2.5 text-sm font-medium transition-colors whitespace-nowrap ${
+              className={`flex w-full min-w-0 items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors lg:px-3.5 ${
                 active
                   ? 'bg-teal-700/10 text-teal-800 dark:bg-teal-500/15 dark:text-teal-300'
                   : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-slate-100'
               }`}
             >
               <Icon className="h-4 w-4 shrink-0" />
-              <span>{item.label}</span>
+              <span className="truncate">{item.label}</span>
             </button>
           );
         })}
@@ -293,15 +297,15 @@ function AdminShell() {
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
-      {/* Desktop Fixed Right Sidebar */}
-      <aside className="fixed inset-y-0 right-0 z-30 hidden w-64 border-l border-slate-200 bg-white lg:block dark:border-slate-800 dark:bg-slate-900">
+    <div className="min-h-dvh max-w-full overflow-x-clip bg-slate-50 dark:bg-slate-950">
+      {/* Tablet/Desktop Fixed Right Sidebar */}
+      <aside className="fixed inset-y-0 right-0 z-30 hidden w-56 border-l border-slate-200 bg-white md:block lg:w-64 dark:border-slate-800 dark:bg-slate-900">
         {renderSidebarContent()}
       </aside>
 
       {/* Mobile Drawer Sidebar */}
       {mobileMenuOpen && (
-        <div className="fixed inset-0 z-40 lg:hidden">
+        <div className="fixed inset-0 z-40 md:hidden">
           <div
             className="absolute inset-0 bg-slate-950/50 backdrop-blur-[1px]"
             onClick={() => setMobileMenuOpen(false)}
@@ -313,21 +317,29 @@ function AdminShell() {
       )}
 
       {/* Main Content Area */}
-      <div className="flex min-h-screen flex-col lg:pr-64">
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-slate-200 bg-white/95 px-4 backdrop-blur-sm sm:px-6 dark:border-slate-800 dark:bg-slate-900/95">
-          <div className="flex flex-1 items-center gap-3 min-w-0">
+      <div className="flex min-h-dvh min-w-0 flex-col md:pr-56 lg:pr-64">
+        <header className="safe-pt sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900/95">
+          <div className="flex h-14 items-center justify-between gap-2 px-3 sm:h-16 sm:gap-4 sm:px-6">
+          <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 lg:hidden dark:border-slate-800 dark:text-slate-300"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 md:hidden dark:border-slate-800 dark:text-slate-300"
               aria-label="باز کردن منو"
             >
               <Menu className="h-4 w-4" />
             </button>
 
+            <div className="flex min-w-0 items-center gap-2 md:hidden">
+              <BrandMark className="h-7 w-7 shrink-0" />
+              <span className="truncate text-sm font-bold text-slate-900 dark:text-slate-100">
+                مدیریت حساب‌یار
+              </span>
+            </div>
+
             <form
               onSubmit={handleQuickSearchSubmit}
-              className="relative hidden w-full max-w-sm sm:block"
+              className="relative hidden w-full max-w-sm md:block"
             >
               <Search className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
@@ -335,13 +347,13 @@ function AdminShell() {
                 value={quickSearch}
                 onChange={(e) => setQuickSearch(e.target.value)}
                 placeholder="جستجوی سریع کاربر (ایمیل، handle، نام)..."
-                className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-3 pr-9 text-xs text-slate-900 outline-none transition-colors focus:border-teal-600 focus:bg-white focus:ring-2 focus:ring-teal-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-3 pr-9 text-slate-900 outline-none transition-colors focus:border-teal-600 focus:bg-white focus:ring-2 focus:ring-teal-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
             </form>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <span className="hidden font-mono text-xs text-slate-500 md:inline ltr-inline dark:text-slate-400">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <span className="hidden max-w-[180px] truncate font-mono text-xs text-slate-500 lg:inline ltr-inline dark:text-slate-400">
               {admin.email}
             </span>
 
@@ -357,15 +369,16 @@ function AdminShell() {
             <button
               type="button"
               onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 dark:border-slate-700 dark:text-slate-200 dark:hover:border-rose-800 dark:hover:bg-rose-950/30 dark:hover:text-rose-300 whitespace-nowrap"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-xs font-medium text-slate-700 transition-colors hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 sm:px-3 dark:border-slate-700 dark:text-slate-200 dark:hover:border-rose-800 dark:hover:bg-rose-950/30 dark:hover:text-rose-300 whitespace-nowrap"
             >
               <LogOut className="h-3.5 w-3.5" />
-              <span>خروج</span>
+              <span className="hidden sm:inline">خروج</span>
             </button>
+          </div>
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-[1360px] flex-1 px-4 py-6 sm:px-6">
+        <main className="mx-auto w-full min-w-0 max-w-[1360px] flex-1 px-3 py-4 pb-24 sm:px-6 sm:py-6 md:pb-6">
           {activePage === 'overview' && (
             <OverviewView
               isDark={isDark}
@@ -418,6 +431,45 @@ function AdminShell() {
           )}
         </main>
       </div>
+
+      <nav
+        className="safe-pb fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur-sm md:hidden dark:border-slate-800 dark:bg-slate-900/95"
+        aria-label="ناوبری اصلی"
+      >
+        <div className="grid grid-cols-5">
+          {mobilePrimaryNav.map((item) => {
+            const Icon = item.icon;
+            const active = activePage === item.id && !(item.id === 'users' && selectedUserId);
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => navigateTo(item.id)}
+                className={`flex min-w-0 flex-col items-center gap-0.5 px-1 py-2 text-[10px] font-medium ${
+                  active
+                    ? 'text-teal-800 dark:text-teal-300'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                <span className="truncate">{item.shortLabel}</span>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(true)}
+            className={`flex min-w-0 flex-col items-center gap-0.5 px-1 py-2 text-[10px] font-medium ${
+              activePage === 'health' || activePage === 'settings' || mobileMenuOpen
+                ? 'text-teal-800 dark:text-teal-300'
+                : 'text-slate-500 dark:text-slate-400'
+            }`}
+          >
+            <Menu className="h-4 w-4 shrink-0" />
+            <span>بیشتر</span>
+          </button>
+        </div>
+      </nav>
 
       <AdminSecurityModal
         open={securityModalOpen}

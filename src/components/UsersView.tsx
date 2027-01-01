@@ -190,10 +190,10 @@ export function UsersView({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="min-w-0 space-y-4 sm:space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">مدیریت کاربران</h1>
+        <div className="min-w-0">
+          <h1 className="text-lg font-bold text-slate-900 sm:text-xl dark:text-slate-100">مدیریت کاربران</h1>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
             جستجو بر اساس ایمیل، handle، نام نمایشی، شماره موبایل یا user_id
           </p>
@@ -208,19 +208,19 @@ export function UsersView({
         </button>
       </div>
 
-      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 lg:flex-row lg:items-center lg:justify-between">
-        <div className="relative w-full lg:max-w-sm">
+      <div className="flex min-w-0 flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900 sm:p-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="relative w-full min-w-0 lg:max-w-sm">
           <Search className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input
             type="search"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             placeholder="جستجو ایمیل، handle، نام، موبایل..."
-            className="w-full rounded-lg border border-slate-300 bg-slate-50 py-2 pl-3 pr-9 text-sm text-slate-900 outline-none transition-colors focus:border-teal-600 focus:bg-white focus:ring-2 focus:ring-teal-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
+            className="w-full rounded-lg border border-slate-300 bg-slate-50 py-2 pl-3 pr-9 text-slate-900 outline-none transition-colors focus:border-teal-600 focus:bg-white focus:ring-2 focus:ring-teal-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800/80">
+        <div className="flex max-w-full flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800/80">
           {FILTER_OPTIONS.map((opt) => (
             <button
               key={opt.value}
@@ -247,8 +247,178 @@ export function UsersView({
         </div>
       )}
 
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-        <div className="overflow-x-auto">
+      <div className="space-y-2 lg:hidden">
+        {loading ? (
+          Array.from({ length: 5 }).map((_, i) => (
+            <div
+              key={i}
+              className="h-24 animate-pulse rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
+            />
+          ))
+        ) : !data || data.items.length === 0 ? (
+          <div className="rounded-xl border border-slate-200 bg-white px-4 py-10 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+            هیچ کاربری با فیلتر و جستجوی فعلی پیدا نشد.
+          </div>
+        ) : (
+          data.items.map((u) => (
+            <article
+              key={u.id}
+              className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900"
+            >
+              <button type="button" onClick={() => onSelectUser(u.id)} className="w-full min-w-0 text-right">
+                <div className="truncate font-medium text-slate-900 dark:text-slate-100">
+                  {u.displayName || 'بدون نام نمایشی'}
+                  {u.handle && (
+                    <span className="mr-2 font-mono text-xs font-normal text-slate-500 ltr-inline dark:text-slate-400">
+                      @{u.handle}
+                    </span>
+                  )}
+                </div>
+                <div className="mt-1 truncate text-xs text-slate-500 ltr-inline text-right dark:text-slate-400">
+                  {u.email || 'بدون ایمیل'}
+                </div>
+              </button>
+              <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
+                {u.isBanned ? (
+                  <span className="font-medium text-rose-600 dark:text-rose-400">مسدود</span>
+                ) : u.isEmailConfirmed ? (
+                  <span className="font-medium text-emerald-700 dark:text-emerald-400">فعال</span>
+                ) : (
+                  <span className="font-medium text-amber-700 dark:text-amber-400">تأییدنشده</span>
+                )}
+                <span aria-hidden="true">·</span>
+                <span>{u.hasSnapshot ? 'همگام‌شده' : 'بدون سینک'}</span>
+                <span aria-hidden="true">·</span>
+                <span className="tabular-nums">{formatRelativeFa(u.lastSignInAt)}</span>
+              </div>
+              <div className="mt-3 flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => onSelectUser(u.id)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-200"
+                >
+                  <Eye className="h-3.5 w-3.5" />
+                  <span>جزئیات</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setOpenMenuUserId((curr) => (curr === u.id ? null : u.id));
+                  }}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 dark:border-slate-700"
+                  aria-label="منوی سریع کاربر"
+                >
+                  <MoreHorizontal className="h-4 w-4" />
+                </button>
+              </div>
+              {openMenuUserId === u.id && (
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="mt-2 rounded-xl border border-slate-200 bg-slate-50 py-1.5 text-right dark:border-slate-700 dark:bg-slate-950"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenMenuUserId(null);
+                      setActionError(null);
+                      setQuickAction({ type: 'send-reset', user: u });
+                    }}
+                    className="flex w-full items-center gap-2 px-3 py-2 text-xs text-slate-700 dark:text-slate-200"
+                  >
+                    <KeyRound className="h-3.5 w-3.5 text-slate-400" />
+                    <span>ارسال لینک بازیابی رمز</span>
+                  </button>
+                  {!u.isEmailConfirmed && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenMenuUserId(null);
+                        setActionError(null);
+                        setQuickAction({ type: 'confirm-email', user: u });
+                      }}
+                      className="flex w-full items-center gap-2 px-3 py-2 text-xs text-slate-700 dark:text-slate-200"
+                    >
+                      <MailCheck className="h-3.5 w-3.5 text-emerald-600" />
+                      <span>تأیید دستی ایمیل</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenMenuUserId(null);
+                      setActionError(null);
+                      setQuickAction({ type: 'sign-out', user: u });
+                    }}
+                    className="flex w-full items-center gap-2 px-3 py-2 text-xs text-slate-700 dark:text-slate-200"
+                  >
+                    <LogOut className="h-3.5 w-3.5 text-slate-400" />
+                    <span>خروج اجباری نشست‌ها</span>
+                  </button>
+                  {u.isBanned ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenMenuUserId(null);
+                        setActionError(null);
+                        setQuickAction({ type: 'unban', user: u });
+                      }}
+                      className="flex w-full items-center gap-2 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-400"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      <span>رفع مسدودیت</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenMenuUserId(null);
+                        setActionError(null);
+                        setQuickAction({ type: 'ban', user: u });
+                      }}
+                      className="flex w-full items-center gap-2 px-3 py-2 text-xs text-rose-600 dark:text-rose-400"
+                    >
+                      <Ban className="h-3.5 w-3.5" />
+                      <span>مسدودسازی کاربر</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </article>
+          ))
+        )}
+        {data && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3 py-3 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+            <span className="tabular-nums">
+              مجموع: {formatFaNumber(data.pagination.total)} کاربر · صفحه{' '}
+              {formatFaNumber(data.pagination.page)} از {formatFaNumber(data.pagination.totalPages)}
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={data.pagination.page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:hover:bg-slate-800"
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+                <span>قبلی</span>
+              </button>
+              <button
+                type="button"
+                disabled={data.pagination.page >= data.pagination.totalPages}
+                onClick={() => setPage((p) => p + 1)}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:hover:bg-slate-800"
+              >
+                <span>بعدی</span>
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="hidden overflow-hidden rounded-xl border border-slate-200 bg-white lg:block dark:border-slate-800 dark:bg-slate-900">
+        <div className="max-w-full overflow-x-auto">
           <table className="w-full min-w-[820px] border-collapse text-right text-sm">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold text-slate-600 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-300">
@@ -558,7 +728,7 @@ export function UsersView({
             <select
               value={banDuration}
               onChange={(e) => setBanDuration(e.target.value as typeof banDuration)}
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 outline-none focus:border-teal-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
             >
               <option value="24h">۲۴ ساعت</option>
               <option value="7d">۷ روز</option>

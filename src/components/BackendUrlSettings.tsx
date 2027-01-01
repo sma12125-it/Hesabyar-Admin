@@ -174,7 +174,7 @@ export function BackendUrlSettings({
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           placeholder="https://hesabyar-admin-api.onrender.com"
-          className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-left font-mono text-xs text-slate-900 outline-none transition-colors focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+          className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-left font-mono text-slate-900 outline-none transition-colors focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
         />
       </label>
 
@@ -232,7 +232,7 @@ export function BackendUrlSettings({
   }
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+    <section className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900">
       <div className="mb-4 flex items-start gap-3">
         <div className="mt-0.5 rounded-lg bg-teal-700/10 p-2 text-teal-800 dark:bg-teal-500/15 dark:text-teal-300">
           <Server className="h-4 w-4" />
