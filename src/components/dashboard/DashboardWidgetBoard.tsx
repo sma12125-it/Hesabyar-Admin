@@ -16,20 +16,26 @@ import {
   EyeOff,
   GripVertical,
   LayoutGrid,
+  Monitor,
   Pause,
   Play,
   RotateCcw,
+  Smartphone,
   Ungroup,
 } from 'lucide-react';
 import {
+  DASHBOARD_DESKTOP_MEDIA_QUERY,
+  DASHBOARD_VIEWPORT_PROFILES,
   STACK_ROTATE_OPTIONS,
+  dashboardProfileLabel,
   defaultDashboardLayout,
+  getDashboardViewportProfile,
   getDashboardWidget,
   hideWidget,
-  loadDashboardLayout,
+  loadDashboardLayouts,
   moveVisibleSlot,
   reorderSlots,
-  saveDashboardLayout,
+  saveDashboardLayouts,
   setSlotAutoRotate,
   setSlotRotateInterval,
   setSlotWidth,
@@ -40,7 +46,9 @@ import {
   visibleWidgetIds,
   widgetWidthClass,
   type DashboardLayoutState,
+  type DashboardLayoutsStore,
   type DashboardStackSlot,
+  type DashboardViewportProfile,
   type DashboardWidgetId,
 } from '../../lib/dashboardLayout';
 
@@ -54,6 +62,20 @@ function slotIdFromPoint(x: number, y: number): string | null {
   const node = document.elementFromPoint(x, y);
   const host = node instanceof Element ? node.closest('[data-slot-id]') : null;
   return host?.getAttribute('data-slot-id') || null;
+}
+
+function useDashboardViewportProfile(): DashboardViewportProfile {
+  const [profile, setProfile] = useState<DashboardViewportProfile>(() => getDashboardViewportProfile());
+
+  useEffect(() => {
+    const media = window.matchMedia(DASHBOARD_DESKTOP_MEDIA_QUERY);
+    const sync = () => setProfile(media.matches ? 'desktop' : 'mobile');
+    sync();
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, []);
+
+  return profile;
 }
 
 export function DashboardLayoutButton({
@@ -78,6 +100,57 @@ export function DashboardLayoutButton({
       <LayoutGrid className="h-3.5 w-3.5" />
       <span className="hidden sm:inline">چیدمان ویجت‌ها</span>
     </button>
+  );
+}
+
+function ProfileSwitch({
+  editingProfile,
+  viewportProfile,
+  onChange,
+}: {
+  editingProfile: DashboardViewportProfile;
+  viewportProfile: DashboardViewportProfile;
+  onChange: (profile: DashboardViewportProfile) => void;
+}) {
+  return (
+    <div
+      role="tablist"
+      aria-label="انتخاب چیدمان صفحه"
+      data-dashboard-profile-switch="true"
+      className="inline-flex max-w-full rounded-full bg-white p-0.5 ring-1 ring-indigo-200 dark:bg-slate-900 dark:ring-indigo-800"
+    >
+      {DASHBOARD_VIEWPORT_PROFILES.map((profile) => {
+        const selected = editingProfile === profile;
+        const Icon = profile === 'mobile' ? Smartphone : Monitor;
+        return (
+          <button
+            key={profile}
+            type="button"
+            role="tab"
+            aria-selected={selected}
+            data-dashboard-profile-option={profile}
+            onClick={() => onChange(profile)}
+            className={`inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[11px] font-medium transition-colors ${
+              selected
+                ? 'bg-indigo-700 text-white'
+                : 'text-indigo-800 hover:bg-indigo-50 dark:text-indigo-200 dark:hover:bg-indigo-950/50'
+            }`}
+          >
+            <Icon className="h-3.5 w-3.5 shrink-0" />
+            <span>{dashboardProfileLabel(profile)}</span>
+            {viewportProfile === profile ? (
+              <span
+                className={`rounded-full px-1.5 py-0.5 text-[9px] ${
+                  selected ? 'bg-white/20 text-white' : 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-200'
+                }`}
+              >
+                فعلی
+              </span>
+            ) : null}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -359,16 +432,33 @@ export function DashboardWidgetBoard({
   onCustomizeModeChange,
   renderWidget,
 }: DashboardWidgetBoardProps) {
-  const [layout, setLayout] = useState<DashboardLayoutState>(() => loadDashboardLayout());
+  const viewportProfile = useDashboardViewportProfile();
+  const [store, setStore] = useState<DashboardLayoutsStore>(() => loadDashboardLayouts());
+  const [editingProfile, setEditingProfile] = useState<DashboardViewportProfile>(viewportProfile);
   const [draggingSlotId, setDraggingSlotId] = useState<string | null>(null);
   const draggingSlotIdRef = useRef<string | null>(null);
+  const activeProfileRef = useRef<DashboardViewportProfile>(viewportProfile);
+  const previousViewportRef = useRef<DashboardViewportProfile>(viewportProfile);
 
+  const activeProfile = customizeMode ? editingProfile : viewportProfile;
+  activeProfileRef.current = activeProfile;
   draggingSlotIdRef.current = draggingSlotId;
 
+  const layout = store.layouts[activeProfile];
+
   const persist = useCallback((updater: (current: DashboardLayoutState) => DashboardLayoutState) => {
-    setLayout((current) => {
-      const next = updater(current);
-      if (next !== current) saveDashboardLayout(next);
+    setStore((current) => {
+      const profile = activeProfileRef.current;
+      const nextLayout = updater(current.layouts[profile]);
+      if (nextLayout === current.layouts[profile]) return current;
+      const next: DashboardLayoutsStore = {
+        version: current.version,
+        layouts: {
+          ...current.layouts,
+          [profile]: nextLayout,
+        },
+      };
+      saveDashboardLayouts(next);
       return next;
     });
   }, []);
@@ -376,6 +466,7 @@ export function DashboardWidgetBoard({
   const slots = useMemo(() => visibleSlots(layout), [layout]);
   const hiddenIds = layout.hidden;
   const canHideMore = visibleWidgetIds(layout).length > 1;
+  const previewingOtherProfile = customizeMode && editingProfile !== viewportProfile;
 
   const finishDrag = useCallback(() => {
     draggingSlotIdRef.current = null;
@@ -383,8 +474,29 @@ export function DashboardWidgetBoard({
   }, []);
 
   useEffect(() => {
+    if (!customizeMode) {
+      previousViewportRef.current = viewportProfile;
+      return;
+    }
+    if (previousViewportRef.current !== viewportProfile) {
+      setEditingProfile(viewportProfile);
+    }
+    previousViewportRef.current = viewportProfile;
+  }, [customizeMode, viewportProfile]);
+
+  useEffect(() => {
+    if (customizeMode) setEditingProfile(getDashboardViewportProfile());
+    // Initialize the editor to the current screen when customize mode opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [customizeMode]);
+
+  useEffect(() => {
     if (!customizeMode) finishDrag();
   }, [customizeMode, finishDrag]);
+
+  useEffect(() => {
+    finishDrag();
+  }, [activeProfile, finishDrag]);
 
   useEffect(() => {
     if (!draggingSlotId) return;
@@ -411,7 +523,12 @@ export function DashboardWidgetBoard({
   }, [draggingSlotId, finishDrag, persist]);
 
   const resetLayout = () => {
-    persist(() => defaultDashboardLayout());
+    persist(() => defaultDashboardLayout(activeProfileRef.current));
+  };
+
+  const selectEditingProfile = (profile: DashboardViewportProfile) => {
+    finishDrag();
+    setEditingProfile(profile);
   };
 
   if (slots.length === 0) {
@@ -421,7 +538,7 @@ export function DashboardWidgetBoard({
           همه ویجت‌ها پنهان شده‌اند.
         </p>
         <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-          برای بازگرداندن چیدمان پیش‌فرض، دکمه زیر را بزنید.
+          برای بازگرداندن چیدمان پیش‌فرض {dashboardProfileLabel(activeProfile)}، دکمه زیر را بزنید.
         </p>
         <button
           type="button"
@@ -436,17 +553,34 @@ export function DashboardWidgetBoard({
   }
 
   return (
-    <div className="min-w-0 space-y-3">
+    <div
+      className="min-w-0 space-y-3"
+      data-dashboard-layout-profile={activeProfile}
+      data-dashboard-viewport-profile={viewportProfile}
+      data-dashboard-editing-profile={customizeMode ? editingProfile : viewportProfile}
+    >
       {customizeMode ? (
         <div className="rounded-2xl border border-indigo-200 bg-indigo-50/80 p-3 dark:border-indigo-900/70 dark:bg-indigo-950/30">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="min-w-0">
+            <div className="min-w-0 space-y-2">
               <p className="text-xs font-semibold text-indigo-900 dark:text-indigo-100">
                 حالت چیدمان ویجت‌ها
               </p>
-              <p className="mt-0.5 text-[11px] text-indigo-800/80 dark:text-indigo-200/80">
-                عرض کارت را عوض کنید، ویجت‌ها را پشته کنید یا جابه‌جا کنید. تغییرات بلافاصله ذخیره می‌شود.
+              <ProfileSwitch
+                editingProfile={editingProfile}
+                viewportProfile={viewportProfile}
+                onChange={selectEditingProfile}
+              />
+              <p className="text-[11px] text-indigo-800/80 dark:text-indigo-200/80">
+                در حال ویرایش {dashboardProfileLabel(editingProfile)}. عرض کارت را عوض کنید، ویجت‌ها را
+                پشته کنید یا جابه‌جا کنید. تغییرات فقط برای همین صفحه ذخیره می‌شود.
               </p>
+              {previewingOtherProfile ? (
+                <p className="text-[11px] text-indigo-700 dark:text-indigo-300">
+                  پیش‌نمایش {dashboardProfileLabel(editingProfile)} روی این دستگاه. چیدمان{' '}
+                  {dashboardProfileLabel(viewportProfile)} دست‌نخورده می‌ماند.
+                </p>
+              ) : null}
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <button
@@ -489,27 +623,35 @@ export function DashboardWidgetBoard({
       ) : null}
 
       <div
-        className={`grid min-w-0 grid-cols-2 gap-2 sm:gap-3 ${draggingSlotId ? 'select-none' : ''}`}
-        data-dashboard-widget-grid="true"
+        className={
+          previewingOtherProfile && editingProfile === 'mobile'
+            ? 'mx-auto w-full max-w-[390px] rounded-2xl border border-dashed border-indigo-200 p-2 dark:border-indigo-800'
+            : undefined
+        }
       >
-        {slots.map((slot, index) => (
-          <StackCard
-            key={slot.id}
-            slot={slot}
-            customizeMode={customizeMode}
-            renderWidget={renderWidget}
-            otherSlots={slots.filter((other) => other.id !== slot.id)}
-            canHideMore={canHideMore}
-            isFirst={index === 0}
-            isLast={index === slots.length - 1}
-            dragging={draggingSlotId === slot.id}
-            onPersist={persist}
-            onDragStart={(slotId) => {
-              draggingSlotIdRef.current = slotId;
-              setDraggingSlotId(slotId);
-            }}
-          />
-        ))}
+        <div
+          className={`grid min-w-0 grid-cols-2 gap-2 sm:gap-3 ${draggingSlotId ? 'select-none' : ''}`}
+          data-dashboard-widget-grid="true"
+        >
+          {slots.map((slot, index) => (
+            <StackCard
+              key={`${activeProfile}-${slot.id}`}
+              slot={slot}
+              customizeMode={customizeMode}
+              renderWidget={renderWidget}
+              otherSlots={slots.filter((other) => other.id !== slot.id)}
+              canHideMore={canHideMore}
+              isFirst={index === 0}
+              isLast={index === slots.length - 1}
+              dragging={draggingSlotId === slot.id}
+              onPersist={persist}
+              onDragStart={(slotId) => {
+                draggingSlotIdRef.current = slotId;
+                setDraggingSlotId(slotId);
+              }}
+            />
+          ))}
+        </div>
       </div>
     </div>
   );

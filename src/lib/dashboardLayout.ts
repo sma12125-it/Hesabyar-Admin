@@ -1,7 +1,10 @@
 export const DASHBOARD_LAYOUT_STORAGE_KEY = 'hesabyar-admin-dashboard-layout';
-export const DASHBOARD_LAYOUT_VERSION = 2;
+export const DASHBOARD_LAYOUT_VERSION = 3;
+export const DASHBOARD_DESKTOP_MEDIA_QUERY = '(min-width: 768px)';
 export const DEFAULT_STACK_ROTATE_SEC = 6;
 export const STACK_ROTATE_OPTIONS = [4, 6, 10] as const;
+
+export const DASHBOARD_VIEWPORT_PROFILES = ['mobile', 'desktop'] as const;
 
 export const DASHBOARD_WIDGET_IDS = [
   'combined-activity',
@@ -17,6 +20,7 @@ export const DASHBOARD_WIDGET_IDS = [
 
 export type DashboardWidgetId = (typeof DASHBOARD_WIDGET_IDS)[number];
 export type DashboardCardWidth = 'half' | 'full';
+export type DashboardViewportProfile = (typeof DASHBOARD_VIEWPORT_PROFILES)[number];
 
 export interface DashboardWidgetDefinition {
   id: DashboardWidgetId;
@@ -37,6 +41,11 @@ export interface DashboardLayoutState {
   version: number;
   slots: DashboardStackSlot[];
   hidden: DashboardWidgetId[];
+}
+
+export interface DashboardLayoutsStore {
+  version: number;
+  layouts: Record<DashboardViewportProfile, DashboardLayoutState>;
 }
 
 export const DASHBOARD_WIDGETS: DashboardWidgetDefinition[] = [
@@ -99,12 +108,57 @@ export const DASHBOARD_WIDGETS: DashboardWidgetDefinition[] = [
 const WIDGET_BY_ID = new Map(DASHBOARD_WIDGETS.map((widget) => [widget.id, widget]));
 const KNOWN_IDS = new Set<string>(DASHBOARD_WIDGET_IDS);
 
+const PROFILE_DEFAULT_SLOTS: Record<
+  DashboardViewportProfile,
+  Array<{ id: DashboardWidgetId; width: DashboardCardWidth }>
+> = {
+  // Narrow 390px screens: KPIs and compact pairs first, wide trend charts full-width.
+  mobile: [
+    { id: 'extra-stats', width: 'full' },
+    { id: 'status-breakdown', width: 'half' },
+    { id: 'activity-breakdown', width: 'half' },
+    { id: 'sync-coverage', width: 'full' },
+    { id: 'combined-activity', width: 'full' },
+    { id: 'signup-trend', width: 'full' },
+    { id: 'snapshot-trend', width: 'full' },
+    { id: 'audit-trend', width: 'full' },
+    { id: 'recent-audit', width: 'full' },
+  ],
+  // Wide screens: KPI strip, hero chart, then balanced half-width pairs.
+  desktop: [
+    { id: 'extra-stats', width: 'full' },
+    { id: 'combined-activity', width: 'full' },
+    { id: 'status-breakdown', width: 'half' },
+    { id: 'activity-breakdown', width: 'half' },
+    { id: 'sync-coverage', width: 'half' },
+    { id: 'snapshot-trend', width: 'half' },
+    { id: 'signup-trend', width: 'half' },
+    { id: 'audit-trend', width: 'half' },
+    { id: 'recent-audit', width: 'full' },
+  ],
+};
+
 export function isDashboardWidgetId(value: unknown): value is DashboardWidgetId {
   return typeof value === 'string' && KNOWN_IDS.has(value);
 }
 
+export function isDashboardViewportProfile(value: unknown): value is DashboardViewportProfile {
+  return value === 'mobile' || value === 'desktop';
+}
+
 export function getDashboardWidget(id: DashboardWidgetId): DashboardWidgetDefinition {
   return WIDGET_BY_ID.get(id)!;
+}
+
+export function getDashboardViewportProfile(
+  media: Pick<Window, 'matchMedia'> | null = typeof window === 'undefined' ? null : window
+): DashboardViewportProfile {
+  if (!media?.matchMedia) return 'desktop';
+  return media.matchMedia(DASHBOARD_DESKTOP_MEDIA_QUERY).matches ? 'desktop' : 'mobile';
+}
+
+export function dashboardProfileLabel(profile: DashboardViewportProfile): string {
+  return profile === 'mobile' ? 'چیدمان موبایل' : 'چیدمان دسکتاپ';
 }
 
 function slotIdFor(widgetId: DashboardWidgetId): string {
@@ -126,13 +180,35 @@ function createSlot(
   };
 }
 
-export function defaultDashboardLayout(): DashboardLayoutState {
+function cloneLayout(layout: DashboardLayoutState): DashboardLayoutState {
   return {
     version: DASHBOARD_LAYOUT_VERSION,
-    slots: DASHBOARD_WIDGETS.filter((widget) => widget.defaultVisible).map((widget) =>
-      createSlot([widget.id], widget.defaultWidth)
+    slots: layout.slots.map((slot) => ({ ...slot, widgetIds: [...slot.widgetIds] })),
+    hidden: [...layout.hidden],
+  };
+}
+
+export function defaultDashboardLayout(
+  profile: DashboardViewportProfile = 'desktop'
+): DashboardLayoutState {
+  const defaults = PROFILE_DEFAULT_SLOTS[profile];
+  const visibleIds = new Set(defaults.map((entry) => entry.id));
+  return {
+    version: DASHBOARD_LAYOUT_VERSION,
+    slots: defaults.map((entry) => createSlot([entry.id], entry.width)),
+    hidden: DASHBOARD_WIDGETS.filter((widget) => !widget.defaultVisible && !visibleIds.has(widget.id)).map(
+      (widget) => widget.id
     ),
-    hidden: DASHBOARD_WIDGETS.filter((widget) => !widget.defaultVisible).map((widget) => widget.id),
+  };
+}
+
+export function defaultDashboardLayouts(): DashboardLayoutsStore {
+  return {
+    version: DASHBOARD_LAYOUT_VERSION,
+    layouts: {
+      mobile: defaultDashboardLayout('mobile'),
+      desktop: defaultDashboardLayout('desktop'),
+    },
   };
 }
 
@@ -163,8 +239,18 @@ function placedWidgetIds(slots: DashboardStackSlot[]): Set<DashboardWidgetId> {
   return new Set(slots.flatMap((slot) => slot.widgetIds));
 }
 
-function migrateLegacyLayout(record: Record<string, unknown>): DashboardLayoutState {
-  const fallback = defaultDashboardLayout();
+function defaultWidthFor(profile: DashboardViewportProfile, widgetId: DashboardWidgetId): DashboardCardWidth {
+  return (
+    PROFILE_DEFAULT_SLOTS[profile].find((entry) => entry.id === widgetId)?.width ||
+    getDashboardWidget(widgetId).defaultWidth
+  );
+}
+
+function migrateLegacyLayout(
+  record: Record<string, unknown>,
+  profile: DashboardViewportProfile
+): DashboardLayoutState {
+  const fallback = defaultDashboardLayout(profile);
   const savedOrder = uniqueKnownIds(record.order);
   const hidden = uniqueKnownIds(record.hidden);
   const order = savedOrder.length > 0 ? savedOrder : fallback.slots.flatMap((slot) => slot.widgetIds);
@@ -175,18 +261,21 @@ function migrateLegacyLayout(record: Record<string, unknown>): DashboardLayoutSt
 
   return {
     version: DASHBOARD_LAYOUT_VERSION,
-    slots: [...visible, ...missing].map((id) => createSlot([id])),
+    slots: [...visible, ...missing].map((id) => createSlot([id], defaultWidthFor(profile, id))),
     hidden,
   };
 }
 
-export function mergeDashboardLayout(raw: unknown): DashboardLayoutState {
-  const fallback = defaultDashboardLayout();
+export function mergeDashboardLayout(
+  raw: unknown,
+  profile: DashboardViewportProfile = 'desktop'
+): DashboardLayoutState {
+  const fallback = defaultDashboardLayout(profile);
   if (!raw || typeof raw !== 'object') return fallback;
   const record = raw as Record<string, unknown>;
 
   if (!Array.isArray(record.slots)) {
-    return migrateLegacyLayout(record);
+    return migrateLegacyLayout(record, profile);
   }
 
   const seen = new Set<DashboardWidgetId>();
@@ -201,7 +290,7 @@ export function mergeDashboardLayout(raw: unknown): DashboardLayoutState {
     });
     if (widgetIds.length === 0) continue;
     slots.push(
-      createSlot(widgetIds, normalizeWidth(slotRecord.width, getDashboardWidget(widgetIds[0]).defaultWidth), {
+      createSlot(widgetIds, normalizeWidth(slotRecord.width, defaultWidthFor(profile, widgetIds[0])), {
         id: typeof slotRecord.id === 'string' && slotRecord.id ? slotRecord.id : slotIdFor(widgetIds[0]),
         autoRotate: slotRecord.autoRotate !== false,
         rotateIntervalSec: normalizeInterval(slotRecord.rotateIntervalSec),
@@ -216,36 +305,115 @@ export function mergeDashboardLayout(raw: unknown): DashboardLayoutState {
 
   return {
     version: DASHBOARD_LAYOUT_VERSION,
-    slots: [...slots, ...missing.map((id) => createSlot([id]))],
+    slots: [...slots, ...missing.map((id) => createSlot([id], defaultWidthFor(profile, id)))],
     hidden,
   };
 }
 
-export function loadDashboardLayout(): DashboardLayoutState {
-  if (typeof window === 'undefined') return defaultDashboardLayout();
+function isLayoutsRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+export function migrateDashboardLayouts(raw: unknown): DashboardLayoutsStore {
+  const fallback = defaultDashboardLayouts();
+  if (!raw || typeof raw !== 'object') return fallback;
+  const record = raw as Record<string, unknown>;
+
+  if (isLayoutsRecord(record.layouts)) {
+    const layouts = record.layouts;
+    return {
+      version: DASHBOARD_LAYOUT_VERSION,
+      layouts: {
+        mobile: layouts.mobile
+          ? mergeDashboardLayout(layouts.mobile, 'mobile')
+          : fallback.layouts.mobile,
+        desktop: layouts.desktop
+          ? mergeDashboardLayout(layouts.desktop, 'desktop')
+          : fallback.layouts.desktop,
+      },
+    };
+  }
+
+  // v2 (slots) and v1 (order/hidden): keep the saved arrangement on both profiles
+  // so existing customizations are not dropped during the split.
+  const migrated = mergeDashboardLayout(record, 'desktop');
+  return {
+    version: DASHBOARD_LAYOUT_VERSION,
+    layouts: {
+      mobile: cloneLayout(migrated),
+      desktop: cloneLayout(migrated),
+    },
+  };
+}
+
+function storeNeedsRewrite(raw: unknown): boolean {
+  if (!raw || typeof raw !== 'object') return true;
+  const record = raw as Record<string, unknown>;
+  return record.version !== DASHBOARD_LAYOUT_VERSION || !isLayoutsRecord(record.layouts);
+}
+
+export function loadDashboardLayouts(): DashboardLayoutsStore {
+  if (typeof window === 'undefined') return defaultDashboardLayouts();
   try {
     const raw = window.localStorage.getItem(DASHBOARD_LAYOUT_STORAGE_KEY);
-    if (!raw) return defaultDashboardLayout();
-    return mergeDashboardLayout(JSON.parse(raw));
+    if (!raw) return defaultDashboardLayouts();
+    const parsed = JSON.parse(raw) as unknown;
+    const migrated = migrateDashboardLayouts(parsed);
+    if (storeNeedsRewrite(parsed)) {
+      saveDashboardLayouts(migrated);
+    }
+    return migrated;
   } catch {
-    return defaultDashboardLayout();
+    return defaultDashboardLayouts();
   }
 }
 
-export function saveDashboardLayout(layout: DashboardLayoutState): void {
+export function saveDashboardLayouts(store: DashboardLayoutsStore): void {
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(
       DASHBOARD_LAYOUT_STORAGE_KEY,
       JSON.stringify({
         version: DASHBOARD_LAYOUT_VERSION,
-        slots: layout.slots,
-        hidden: layout.hidden,
+        layouts: {
+          mobile: {
+            slots: store.layouts.mobile.slots,
+            hidden: store.layouts.mobile.hidden,
+          },
+          desktop: {
+            slots: store.layouts.desktop.slots,
+            hidden: store.layouts.desktop.hidden,
+          },
+        },
       })
     );
   } catch {
     // Ignore quota / private-mode write failures; in-memory layout still applies.
   }
+}
+
+export function loadDashboardLayout(
+  profile: DashboardViewportProfile = getDashboardViewportProfile()
+): DashboardLayoutState {
+  return loadDashboardLayouts().layouts[profile];
+}
+
+export function saveDashboardLayout(
+  layout: DashboardLayoutState,
+  profile: DashboardViewportProfile = getDashboardViewportProfile()
+): void {
+  const store = loadDashboardLayouts();
+  saveDashboardLayouts({
+    ...store,
+    layouts: {
+      ...store.layouts,
+      [profile]: {
+        version: DASHBOARD_LAYOUT_VERSION,
+        slots: layout.slots,
+        hidden: layout.hidden,
+      },
+    },
+  });
 }
 
 export function visibleWidgetIds(layout: DashboardLayoutState): DashboardWidgetId[] {
