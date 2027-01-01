@@ -216,6 +216,64 @@ export interface AuditLogsResponse {
   message?: string;
 }
 
+export interface AdminSettingsResponse {
+  appUrl: string;
+  corsAllowedOrigins: string;
+  adminAllowedEmails: string;
+  smtpHost: string;
+  smtpPort: number;
+  smtpUser: string;
+  smtpPassConfigured: boolean;
+  supportFromEmail: string;
+  emailSubject: string;
+  emailHeaderTitle: string;
+  emailHeaderSubtitle: string;
+  emailBodyText: string;
+  emailButtonText: string;
+  emailFooterText: string;
+  supabaseUrl: string;
+  supabaseAnonKeyConfigured: boolean;
+  supabaseServiceRoleKeyConfigured: boolean;
+  runtimeDbOverrideActive: boolean;
+  settingsTableMissing: boolean;
+  settingsRowPresent: boolean;
+  smtpPassDecryptFailed: boolean;
+  updatedAt: string | null;
+  updatedBy: string | null;
+}
+
+export interface AdminSettingsSaveResponse {
+  ok: boolean;
+  message: string;
+  settings: AdminSettingsResponse;
+  audit?: AuditWriteResult;
+}
+
+export interface DbTableCheck {
+  name: string;
+  exists: boolean;
+  accessible: boolean;
+  error: string | null;
+}
+
+export interface DbProbeResponse {
+  ok: boolean;
+  summary: string;
+  urlValid: boolean;
+  authReachable: boolean;
+  anonKeyAccepted: boolean;
+  tables: DbTableCheck[];
+  details: string[];
+}
+
+export interface ApplyDbResponse {
+  ok: boolean;
+  message: string;
+  settings: AdminSettingsResponse;
+  probe: DbProbeResponse;
+  audit?: AuditWriteResult;
+}
+
 export interface SystemHealthResponse {
   checkedAt: string;
   environment: {

@@ -1,8 +1,46 @@
 import dotenv from 'dotenv';
+import { getSupabaseRuntimeOverride } from './runtimeOverride.ts';
 
 dotenv.config();
 
 const DEFAULT_ALLOWED_EMAILS = ['SMA12125@gmail.com'];
+
+export interface EmailTemplateSettings {
+  emailSubject: string;
+  emailHeaderTitle: string;
+  emailHeaderSubtitle: string;
+  emailBodyText: string;
+  emailButtonText: string;
+  emailFooterText: string;
+}
+
+export const DEFAULT_EMAIL_TEMPLATE: EmailTemplateSettings = {
+  emailSubject: 'لینک بازیابی رمز عبور حساب‌یار',
+  emailHeaderTitle: 'پشتیبانی حساب‌یار',
+  emailHeaderSubtitle: 'بازیابی رمز عبور حساب کاربری',
+  emailBodyText:
+    'درخواست بازیابی رمز عبور برای حساب شما در نرم‌افزار حساب‌یار توسط تیم پشتیبانی ثبت شده است. برای تنظیم رمز عبور جدید روی دکمه زیر کلیک کنید:',
+  emailButtonText: 'تنظیم رمز عبور جدید',
+  emailFooterText:
+    'اگر شما این درخواست را ثبت نکرده‌اید، این ایمیل را نادیده بگیرید. امنیت حساب شما حفظ خواهد شد.',
+};
+
+export interface PersistedSettingsSnapshot {
+  appUrl?: string;
+  corsAllowedOrigins?: string;
+  adminAllowedEmails?: string;
+  smtpHost?: string;
+  smtpPort?: number;
+  smtpUser?: string;
+  smtpPass?: string;
+  supportFromEmail?: string;
+  emailSubject?: string;
+  emailHeaderTitle?: string;
+  emailHeaderSubtitle?: string;
+  emailBodyText?: string;
+  emailButtonText?: string;
+  emailFooterText?: string;
+}
 
 export interface ServerConfigStatus {
   supabaseConfigured: boolean;
@@ -12,20 +50,59 @@ export interface ServerConfigStatus {
   allowedEmailsCount: number;
 }
 
+let persistedSnapshot: PersistedSettingsSnapshot | null = null;
+
+export function setPersistedSettingsSnapshot(snapshot: PersistedSettingsSnapshot | null): void {
+  persistedSnapshot = snapshot;
+}
+
+export function getPersistedSettingsSnapshot(): PersistedSettingsSnapshot | null {
+  return persistedSnapshot;
+}
+
+function envString(name: string): string {
+  return (process.env[name] || '').trim();
+}
+
+function pickPersistedString(key: keyof PersistedSettingsSnapshot): string | undefined {
+  if (!persistedSnapshot) return undefined;
+  const value = persistedSnapshot[key];
+  return typeof value === 'string' ? value : undefined;
+}
+
+export function getEnvSupabaseUrl(): string {
+  return envString('SUPABASE_URL').replace(/\/+$/, '');
+}
+
+export function getEnvSupabaseAnonKey(): string {
+  return envString('SUPABASE_ANON_KEY');
+}
+
+export function getEnvSupabaseServiceRoleKey(): string {
+  return envString('SUPABASE_SERVICE_ROLE_KEY');
+}
+
 export function getSupabaseUrl(): string {
-  return (process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
+  const override = getSupabaseRuntimeOverride();
+  if (override?.url) return override.url.replace(/\/+$/, '');
+  return getEnvSupabaseUrl();
 }
 
 export function getSupabaseAnonKey(): string {
-  return (process.env.SUPABASE_ANON_KEY || '').trim();
+  const override = getSupabaseRuntimeOverride();
+  if (override?.anonKey) return override.anonKey;
+  return getEnvSupabaseAnonKey();
 }
 
 export function getSupabaseServiceRoleKey(): string {
-  return (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  const override = getSupabaseRuntimeOverride();
+  if (override?.serviceRoleKey) return override.serviceRoleKey;
+  return getEnvSupabaseServiceRoleKey();
 }
 
 export function getAllowedAdminEmails(): string[] {
-  const raw = (process.env.ADMIN_ALLOWED_EMAILS || '').trim();
+  const persisted = pickPersistedString('adminAllowedEmails');
+  const raw = (persisted !== undefined ? persisted : envString('ADMIN_ALLOWED_EMAILS')).trim();
   const source = raw.length > 0 ? raw.split(',') : DEFAULT_ALLOWED_EMAILS;
   const cleaned = source
     .map((email) => email.trim().toLowerCase())
@@ -39,18 +116,38 @@ export function isAdminEmailAllowed(email?: string | null): boolean {
 }
 
 export function getSmtpConfig() {
-  const host = (process.env.SMTP_HOST || '').trim();
-  const portRaw = (process.env.SMTP_PORT || '587').trim();
+  const persistedHost = pickPersistedString('smtpHost');
+  const persistedUser = pickPersistedString('smtpUser');
+  const persistedPass = pickPersistedString('smtpPass');
+  const persistedFrom = pickPersistedString('supportFromEmail');
+  const persistedPort = persistedSnapshot?.smtpPort;
+
+  const host = (persistedHost !== undefined ? persistedHost : envString('SMTP_HOST')).trim();
+  const portRaw =
+    persistedPort !== undefined && Number.isFinite(persistedPort)
+      ? String(persistedPort)
+      : envString('SMTP_PORT') || '587';
   const port = Number.parseInt(portRaw, 10);
-  const user = (process.env.SMTP_USER || '').trim();
-  const pass = (process.env.SMTP_PASS || '').trim();
-  const from = (process.env.SUPPORT_FROM_EMAIL || '').trim();
+  const user = (persistedUser !== undefined ? persistedUser : envString('SMTP_USER')).trim();
+  const pass = (persistedPass !== undefined && persistedPass.length > 0 ? persistedPass : envString('SMTP_PASS')).trim();
+  const from = (persistedFrom !== undefined ? persistedFrom : envString('SUPPORT_FROM_EMAIL')).trim();
   return {
     host,
     port: Number.isFinite(port) && port > 0 ? port : 587,
     user,
     pass,
     from,
+  };
+}
+
+export function getEmailTemplate(): EmailTemplateSettings {
+  return {
+    emailSubject: pickPersistedString('emailSubject') || DEFAULT_EMAIL_TEMPLATE.emailSubject,
+    emailHeaderTitle: pickPersistedString('emailHeaderTitle') || DEFAULT_EMAIL_TEMPLATE.emailHeaderTitle,
+    emailHeaderSubtitle: pickPersistedString('emailHeaderSubtitle') || DEFAULT_EMAIL_TEMPLATE.emailHeaderSubtitle,
+    emailBodyText: pickPersistedString('emailBodyText') || DEFAULT_EMAIL_TEMPLATE.emailBodyText,
+    emailButtonText: pickPersistedString('emailButtonText') || DEFAULT_EMAIL_TEMPLATE.emailButtonText,
+    emailFooterText: pickPersistedString('emailFooterText') || DEFAULT_EMAIL_TEMPLATE.emailFooterText,
   };
 }
 
@@ -76,7 +173,7 @@ export function getConfigStatus(): ServerConfigStatus {
   };
 }
 
-function normalizeHttpUrl(raw?: string | null): string | null {
+export function normalizeHttpUrl(raw?: string | null): string | null {
   const value = (raw || '').trim().replace(/\/+$/, '');
   if (!value) return null;
   try {
@@ -90,6 +187,24 @@ function normalizeHttpUrl(raw?: string | null): string | null {
   }
 }
 
+export function getEffectiveAppUrl(): string {
+  const persisted = pickPersistedString('appUrl');
+  if (persisted !== undefined) return persisted;
+  return envString('APP_URL');
+}
+
+export function getEffectiveCorsAllowedOriginsRaw(): string {
+  const persisted = pickPersistedString('corsAllowedOrigins');
+  if (persisted !== undefined) return persisted;
+  return envString('CORS_ALLOWED_ORIGINS');
+}
+
+export function getEffectiveAdminAllowedEmailsRaw(): string {
+  const persisted = pickPersistedString('adminAllowedEmails');
+  if (persisted !== undefined) return persisted;
+  return envString('ADMIN_ALLOWED_EMAILS');
+}
+
 /**
  * Public base URL used for password-reset redirects.
  * Never trusts the incoming Host / X-Forwarded-Host header.
@@ -97,7 +212,7 @@ function normalizeHttpUrl(raw?: string | null): string | null {
  * Local development may fall back to localhost; production returns null if unset.
  */
 export function getAppBaseUrl(): string | null {
-  const appUrl = normalizeHttpUrl(process.env.APP_URL);
+  const appUrl = normalizeHttpUrl(getEffectiveAppUrl());
   if (appUrl) return appUrl;
 
   const allowedOrigins = getAllowedCorsOrigins();
@@ -114,7 +229,7 @@ export function getAppBaseUrl(): string | null {
 }
 
 export function getAllowedCorsOrigins(): string[] {
-  const raw = (process.env.CORS_ALLOWED_ORIGINS || '').trim();
+  const raw = getEffectiveCorsAllowedOriginsRaw().trim();
   if (!raw) return [];
   return Array.from(
     new Set(
@@ -122,6 +237,28 @@ export function getAllowedCorsOrigins(): string[] {
         .split(',')
         .map((origin) => origin.trim().replace(/\/+$/, ''))
         .filter((origin) => /^https?:\/\//i.test(origin) && origin !== '*')
+    )
+  );
+}
+
+export function parseCorsOrigins(raw: string): string[] {
+  return Array.from(
+    new Set(
+      raw
+        .split(',')
+        .map((origin) => origin.trim().replace(/\/+$/, ''))
+        .filter((origin) => origin.length > 0)
+    )
+  );
+}
+
+export function parseAdminEmails(raw: string): string[] {
+  return Array.from(
+    new Set(
+      raw
+        .split(',')
+        .map((email) => email.trim().toLowerCase())
+        .filter((email) => email.length > 0)
     )
   );
 }

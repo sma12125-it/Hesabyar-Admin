@@ -15,12 +15,14 @@ import {
 } from '../privacy.ts';
 import { writeAuditLog } from '../audit.ts';
 import { sendPersianPasswordResetEmail } from '../mailer.ts';
+import settingsRoutes from './settings.ts';
 
 const router = Router();
 
 // Enforce rate limiting and strict admin verification on ALL /api/admin/* routes
 router.use(adminLimiter);
 router.use(requireAdmin);
+router.use('/settings', settingsRoutes);
 
 const uuidParamSchema = z.string().uuid('شناسه کاربر نامعتبر است.');
 
@@ -1485,6 +1487,7 @@ router.get('/system-health', async (_req, res) => {
     'dong_events',
     'dong_event_access',
     'admin_audit_logs',
+    'admin_settings',
   ] as const;
 
   let authOk = false;

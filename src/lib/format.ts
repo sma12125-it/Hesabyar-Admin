@@ -85,6 +85,9 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   revoke_shared_asset: 'لغو اشتراک‌گذاری دارایی',
   admin_mfa_enabled: 'فعال‌سازی MFA ادمین',
   admin_mfa_disabled: 'غیرفعال‌سازی MFA ادمین',
+  update_admin_settings: 'به‌روزرسانی تنظیمات پنل',
+  apply_supabase_override: 'اعمال اتصال لحظه‌ای Supabase',
+  test_smtp: 'ارسال ایمیل آزمایشی SMTP',
 };
 
 export function getAuditActionLabel(action: string): string {

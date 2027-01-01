@@ -12,6 +12,7 @@ import {
   Menu,
   Moon,
   Search,
+  Settings,
   Share2,
   ShieldCheck,
   Sun,
@@ -26,6 +27,7 @@ import { UserDetailView } from './components/UserDetailView';
 import { SharingMonitorView } from './components/SharingMonitorView';
 import { AuditLogsView } from './components/AuditLogsView';
 import { SystemHealthView } from './components/SystemHealthView';
+import { SettingsView } from './components/SettingsView';
 import { AdminSecurityModal } from './components/AdminSecurityModal';
 import { ToastProvider, useToast } from './components/ui/Toast';
 import { apiRequest, ApiError, setSessionTokens, setUnauthorizedHandler } from './lib/api';
@@ -36,7 +38,7 @@ import type {
   UserFilter,
 } from './types/admin';
 
-type NavPage = 'overview' | 'users' | 'sharing' | 'audit' | 'health';
+type NavPage = 'overview' | 'users' | 'sharing' | 'audit' | 'health' | 'settings';
 
 function AdminShell() {
   const { pushToast } = useToast();
@@ -197,6 +199,7 @@ function AdminShell() {
     { id: 'sharing', label: 'اشتراک‌گذاری و دونگ', icon: Share2 },
     { id: 'audit', label: 'تاریخچه اقدامات', icon: FileText },
     { id: 'health', label: 'وضعیت سیستم', icon: Activity },
+    { id: 'settings', label: 'تنظیمات', icon: Settings },
   ];
 
   const renderSidebarContent = () => (
@@ -389,6 +392,15 @@ function AdminShell() {
           {activePage === 'audit' && <AuditLogsView onSelectUser={openUserDetail} />}
 
           {activePage === 'health' && <SystemHealthView />}
+
+          {activePage === 'settings' && (
+            <SettingsView
+              adminEmail={admin.email}
+              onSettingsSaved={() => {
+                void checkServerStatus(0);
+              }}
+            />
+          )}
         </main>
       </div>
 
