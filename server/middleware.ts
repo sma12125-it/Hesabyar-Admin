@@ -3,6 +3,7 @@ import rateLimit from 'express-rate-limit';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getConfigStatus, isAdminEmailAllowed } from './config.ts';
 import { createEphemeralAnonClient, getAdminClient } from './supabase.ts';
+import { ensureSettingsLoaded } from './settingsStore.ts';
 
 export interface AuthenticatedAdmin {
   id: string;
@@ -121,6 +122,12 @@ export async function verifyAdminToken(token: string): Promise<{
   code?: string;
   admin?: AuthenticatedAdmin;
 }> {
+  try {
+    await ensureSettingsLoaded();
+  } catch {
+    // Fall back to environment variables if settings cannot be loaded.
+  }
+
   const status = getConfigStatus();
   if (!status.supabaseConfigured) {
     return {

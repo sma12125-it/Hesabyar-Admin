@@ -147,6 +147,17 @@ export function sanitizeAuditDetails(details: Record<string, unknown>): Record<s
     'payload',
     'cardNumber',
     'pan',
+    'smtpPass',
+    'smtp_pass',
+    'SMTP_PASS',
+    'smtpPassEnc',
+    'supabaseAnonKey',
+    'supabaseServiceRoleKey',
+    'SUPABASE_ANON_KEY',
+    'SUPABASE_SERVICE_ROLE_KEY',
+    'anonKey',
+    'serviceRoleKey',
+    'service_role_key',
   ]);
   const output: Record<string, unknown> = {};
   for (const [key, val] of Object.entries(details)) {

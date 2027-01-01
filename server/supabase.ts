@@ -8,6 +8,11 @@ import {
 let cachedAdminClient: SupabaseClient | null = null;
 let cachedAdminSignature = '';
 
+export function resetAdminClientCache(): void {
+  cachedAdminClient = null;
+  cachedAdminSignature = '';
+}
+
 export function getAdminClient(): SupabaseClient {
   const url = getSupabaseUrl();
   const serviceKey = getSupabaseServiceRoleKey();

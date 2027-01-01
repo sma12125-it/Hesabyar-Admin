@@ -209,7 +209,12 @@ export function SystemHealthView() {
                       {t.rowCount === null ? '—' : formatFaNumber(t.rowCount)}
                     </td>
                     <td className="px-5 py-3 text-slate-500 dark:text-slate-400">
-                      {t.error || (t.name === 'admin_audit_logs' ? 'ثبت گزارش اقدامات ادمین (RLS فعال)' : 'دسترس‌پذیر از طریق Service Role')}
+                      {t.error ||
+                        (t.name === 'admin_audit_logs'
+                          ? 'ثبت گزارش اقدامات ادمین (RLS فعال)'
+                          : t.name === 'admin_settings'
+                            ? 'تنظیمات زمان اجرای پنل (RLS فعال)'
+                            : 'دسترس‌پذیر از طریق Service Role')}
                     </td>
                   </tr>
                 ))
