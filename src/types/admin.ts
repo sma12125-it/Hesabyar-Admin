@@ -215,10 +215,14 @@ export interface SharingAssetItem {
 
 export interface SharingDongItem {
   id: string;
+  eventId: string;
   title: string | null;
   ownerId: string | null;
   ownerHandle: string | null;
   ownerDisplayName: string | null;
+  granteeId: string | null;
+  granteeHandle: string | null;
+  granteeDisplayName: string | null;
   memberCount: number;
   updatedAt: string | null;
 }

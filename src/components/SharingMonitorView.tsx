@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -15,6 +15,7 @@ import {
 } from '../lib/format';
 import type {
   AuditWriteResult,
+  SharingDongItem,
   SharingMonitorItem,
   SharingMonitorResponse,
 } from '../types/admin';
@@ -29,23 +30,86 @@ interface SharingMonitorViewProps {
   onSelectUser: (userId: string) => void;
 }
 
+type SharingSection = 'all' | 'assets' | 'dong';
+
+interface SharingCounts {
+  all: number;
+  assets: number;
+  dong: number;
+}
+
+function sortSharingItems(items: SharingMonitorItem[]): SharingMonitorItem[] {
+  return [...items].sort((a, b) => {
+    const aTs = a.updatedAt ? new Date(a.updatedAt).getTime() : 0;
+    const bTs = b.updatedAt ? new Date(b.updatedAt).getTime() : 0;
+    return bTs - aTs;
+  });
+}
+
+function asDongItem(item: SharingDongItem): SharingMonitorItem {
+  return {
+    type: 'dong',
+    ...item,
+    eventId: item.eventId || item.id,
+    granteeId: item.granteeId ?? null,
+    granteeHandle: item.granteeHandle ?? null,
+    granteeDisplayName: item.granteeDisplayName ?? null,
+  };
+}
+
+function resolveSharingItems(
+  data: SharingMonitorResponse,
+  section: SharingSection
+): SharingMonitorItem[] {
+  if (Array.isArray(data.items)) {
+    return data.items.map((item) => (item.type === 'dong' ? asDongItem(item) : item));
+  }
+
+  const assets = (data.sharedAssets || []).map((item) => ({ type: 'asset' as const, ...item }));
+  const dongs = (data.dongEvents || []).map((item) => asDongItem(item));
+  if (section === 'assets') return assets;
+  if (section === 'dong') return dongs;
+  return sortSharingItems([...assets, ...dongs]);
+}
+
+function resolveSharingCounts(
+  data: SharingMonitorResponse,
+  previous: SharingCounts
+): SharingCounts {
+  const assets =
+    data.totals?.assets ??
+    (data.section === 'dong' ? previous.assets : data.sharedAssets?.length ?? previous.assets);
+  const dong =
+    data.totals?.dong ??
+    (data.section === 'assets' ? previous.dong : data.dongEvents?.length ?? previous.dong);
+  const all = data.totals?.all ?? assets + dong;
+  return { all, assets, dong };
+}
+
 export function SharingMonitorView({ onSelectUser }: SharingMonitorViewProps) {
   const { pushToast } = useToast();
-  const [section, setSection] = useState<'all' | 'assets' | 'dong'>('all');
+  const [section, setSection] = useState<SharingSection>('all');
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [kind, setKind] = useState('all');
   const [page, setPage] = useState(1);
 
   const initialSharingPath = '/api/admin/sharing?search=&kind=all&section=all&page=1&limit=25';
-  const [data, setData] = useState<SharingMonitorResponse | null>(() =>
-    peekAdminCache<SharingMonitorResponse>(initialSharingPath)
+  const cachedInitial = peekAdminCache<SharingMonitorResponse>(initialSharingPath);
+  const [data, setData] = useState<SharingMonitorResponse | null>(() => cachedInitial);
+  const [counts, setCounts] = useState<SharingCounts>(() =>
+    cachedInitial
+      ? resolveSharingCounts(cachedInitial, { all: 0, assets: 0, dong: 0 })
+      : { all: 0, assets: 0, dong: 0 }
   );
-  const [loading, setLoading] = useState(() => !peekAdminCache(initialSharingPath));
+  const [loading, setLoading] = useState(() => !cachedInitial);
   const [error, setError] = useState<string | null>(null);
 
   const [revokeTarget, setRevokeTarget] = useState<{
+    type: 'asset' | 'dong';
     id: string;
+    eventId?: string;
+    userId?: string | null;
     label: string;
     ownerHandle: string | null;
     granteeHandle: string | null;
@@ -61,6 +125,12 @@ export function SharingMonitorView({ onSelectUser }: SharingMonitorViewProps) {
     return () => window.clearTimeout(t);
   }, [searchInput]);
 
+  const applyResponse = useCallback((res: SharingMonitorResponse) => {
+    setData(res);
+    setCounts((prev) => resolveSharingCounts(res, prev));
+    setLoading(false);
+  }, []);
+
   const load = useCallback(async (fresh = false) => {
     setError(null);
     const qs = new URLSearchParams({
@@ -73,18 +143,15 @@ export function SharingMonitorView({ onSelectUser }: SharingMonitorViewProps) {
     try {
       const res = await apiGetSwr<SharingMonitorResponse>(`/api/admin/sharing?${qs.toString()}`, {
         fresh,
-        onCache: (cached) => {
-          setData(cached);
-          setLoading(false);
-        },
+        onCache: applyResponse,
       });
-      setData(res);
+      applyResponse(res);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'خطا در دریافت داده‌های اشتراک‌گذاری');
     } finally {
       setLoading(false);
     }
-  }, [search, kind, page, section]);
+  }, [search, kind, page, section, applyResponse]);
 
   useEffect(() => {
     load();
@@ -95,10 +162,21 @@ export function SharingMonitorView({ onSelectUser }: SharingMonitorViewProps) {
     setBusy(true);
     setModalError(null);
     try {
-      const res = await apiRequest<{ message: string; audit?: AuditWriteResult }>(
-        `/api/admin/sharing/assets/${revokeTarget.id}`,
-        { method: 'DELETE', body: JSON.stringify({ reason }) }
-      );
+      const path =
+        revokeTarget.type === 'dong'
+          ? revokeTarget.userId
+            ? `/api/admin/sharing/dong/${revokeTarget.eventId || revokeTarget.id}/${revokeTarget.userId}`
+            : `/api/admin/sharing/dong/${revokeTarget.eventId || revokeTarget.id}`
+          : `/api/admin/sharing/assets/${revokeTarget.id}`;
+      const res = await apiRequest<{ message: string; audit?: AuditWriteResult }>(path, {
+        method: 'DELETE',
+        body: JSON.stringify({
+          reason,
+          ...(revokeTarget.type === 'dong' && revokeTarget.userId
+            ? { userId: revokeTarget.userId }
+            : {}),
+        }),
+      });
       pushToast({ tone: 'success', title: res.message });
       if (res.audit && !res.audit.saved && res.audit.error) {
         pushToast({ tone: 'warning', title: 'هشدار گزارش اقدام', description: res.audit.error });
@@ -115,12 +193,10 @@ export function SharingMonitorView({ onSelectUser }: SharingMonitorViewProps) {
   const activeFilterCount =
     (section !== 'all' ? 1 : 0) + (kind !== 'all' && section !== 'dong' ? 1 : 0);
 
-  const visibleItems: SharingMonitorItem[] =
-    data?.items && data.items.length > 0
-      ? data.items
-      : section === 'dong'
-        ? (data?.dongEvents || []).map((item) => ({ type: 'dong' as const, ...item }))
-        : (data?.sharedAssets || []).map((item) => ({ type: 'asset' as const, ...item }));
+  const visibleItems = useMemo(
+    () => (data ? resolveSharingItems(data, section) : []),
+    [data, section]
+  );
 
   return (
     <div className="min-w-0 space-y-3">
@@ -161,7 +237,7 @@ export function SharingMonitorView({ onSelectUser }: SharingMonitorViewProps) {
           <div className="flex flex-wrap gap-1.5">
             <FilterChoice
               active={section === 'all'}
-              label={`همه اشتراک‌ها (${formatFaNumber(data?.totals?.all ?? data?.pagination.total ?? 0)})`}
+              label={`همه اشتراک‌ها (${formatFaNumber(counts.all)})`}
               onClick={() => {
                 setSection('all');
                 setPage(1);
@@ -169,7 +245,7 @@ export function SharingMonitorView({ onSelectUser }: SharingMonitorViewProps) {
             />
             <FilterChoice
               active={section === 'assets'}
-              label={`اشتراک دارایی‌ها (${formatFaNumber(data?.totals?.assets ?? 0)})`}
+              label={`اشتراک دارایی‌ها (${formatFaNumber(counts.assets)})`}
               onClick={() => {
                 setSection('assets');
                 setPage(1);
@@ -177,7 +253,7 @@ export function SharingMonitorView({ onSelectUser }: SharingMonitorViewProps) {
             />
             <FilterChoice
               active={section === 'dong'}
-              label={`رویدادهای دونگ (${formatFaNumber(data?.totals?.dong ?? data?.dongEvents.length ?? 0)})`}
+              label={`رویدادهای دونگ (${formatFaNumber(counts.dong)})`}
               onClick={() => {
                 setSection('dong');
                 setPage(1);
@@ -270,6 +346,7 @@ export function SharingMonitorView({ onSelectUser }: SharingMonitorViewProps) {
                         onSelect: () => {
                           setModalError(null);
                           setRevokeTarget({
+                            type: 'asset',
                             id: item.id,
                             label: item.displayName || getSharedKindLabel(item.kind),
                             ownerHandle: item.ownerHandle,
@@ -281,30 +358,65 @@ export function SharingMonitorView({ onSelectUser }: SharingMonitorViewProps) {
                   />
                 </li>
               ) : (
-                <li key={`dong-${item.id}`}>
-                  <button
-                    type="button"
-                    onClick={() => item.ownerId && onSelectUser(item.ownerId)}
-                    className="flex w-full min-w-0 items-center gap-2.5 px-3 py-2 text-right hover:bg-violet-50/60 dark:hover:bg-violet-950/20"
-                  >
-                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sky-600 text-[10px] font-bold text-white">
-                      {(item.title || 'د').slice(0, 1)}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex min-w-0 items-center gap-2">
-                        <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
-                          {item.title || 'بدون عنوان'}
-                        </p>
-                        <StatusPill tone="info">دونگ</StatusPill>
-                      </div>
-                      <p className="truncate text-[11px] text-slate-500">
-                        {item.ownerDisplayName || item.ownerHandle || 'مالک'} · {formatFaNumber(item.memberCount)} نفر
+                <li key={`dong-${item.id}`} className="flex min-w-0 items-center gap-2.5 px-3 py-2">
+                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sky-600 text-[10px] font-bold text-white">
+                    {(item.title || 'د').slice(0, 1)}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                        {item.title || 'بدون عنوان'}
                       </p>
+                      <StatusPill tone="info">دونگ</StatusPill>
                     </div>
-                    <span className="hidden shrink-0 text-[11px] tabular-nums text-slate-500 sm:inline">
-                      {formatFaDateTime(item.updatedAt)}
-                    </span>
-                  </button>
+                    <p className="truncate text-[11px] text-slate-500">
+                      {item.granteeId
+                        ? `${item.ownerDisplayName || item.ownerHandle || 'مالک'} ← ${item.granteeDisplayName || item.granteeHandle || 'گیرنده'}`
+                        : `${item.ownerDisplayName || item.ownerHandle || 'مالک'} · ${formatFaNumber(item.memberCount)} نفر`}
+                    </p>
+                  </div>
+                  <span className="hidden shrink-0 text-[11px] tabular-nums text-slate-500 sm:inline">
+                    {formatFaDateTime(item.updatedAt)}
+                  </span>
+                  <ActionMenu
+                    ariaLabel="اقدامات اشتراک دونگ"
+                    items={[
+                      {
+                        id: 'owner',
+                        label: 'جزئیات مالک',
+                        hidden: !item.ownerId,
+                        tone: 'accent',
+                        icon: <Eye className="h-3.5 w-3.5" />,
+                        onSelect: () => item.ownerId && onSelectUser(item.ownerId),
+                      },
+                      {
+                        id: 'grantee',
+                        label: 'جزئیات گیرنده',
+                        hidden: !item.granteeId,
+                        icon: <Eye className="h-3.5 w-3.5" />,
+                        onSelect: () => item.granteeId && onSelectUser(item.granteeId),
+                      },
+                      {
+                        id: 'revoke',
+                        label: 'لغو اشتراک',
+                        hidden: !item.granteeId,
+                        tone: 'danger',
+                        icon: <Unlink className="h-3.5 w-3.5" />,
+                        onSelect: () => {
+                          setModalError(null);
+                          setRevokeTarget({
+                            type: 'dong',
+                            id: item.id,
+                            eventId: item.eventId || item.id,
+                            userId: item.granteeId,
+                            label: item.title || 'رویداد دونگ',
+                            ownerHandle: item.ownerHandle,
+                            granteeHandle: item.granteeHandle,
+                          });
+                        },
+                      },
+                    ]}
+                  />
                 </li>
               )
             )}
@@ -343,10 +455,12 @@ export function SharingMonitorView({ onSelectUser }: SharingMonitorViewProps) {
 
       <ConfirmActionModal
         open={Boolean(revokeTarget)}
-        title="لغو اشتراک‌گذاری دارایی"
+        title={revokeTarget?.type === 'dong' ? 'لغو اشتراک رویداد دونگ' : 'لغو اشتراک‌گذاری دارایی'}
         description={
           revokeTarget
-            ? `دارایی «${revokeTarget.label}» از ${revokeTarget.ownerHandle ? `@${revokeTarget.ownerHandle}` : 'مالک'} به ${revokeTarget.granteeHandle ? `@${revokeTarget.granteeHandle}` : 'گیرنده'} لغو و حذف می‌شود.`
+            ? revokeTarget.type === 'dong'
+              ? `دسترسی ${revokeTarget.granteeHandle ? `@${revokeTarget.granteeHandle}` : 'گیرنده'} به رویداد «${revokeTarget.label}» لغو می‌شود.`
+              : `دارایی «${revokeTarget.label}» از ${revokeTarget.ownerHandle ? `@${revokeTarget.ownerHandle}` : 'مالک'} به ${revokeTarget.granteeHandle ? `@${revokeTarget.granteeHandle}` : 'گیرنده'} لغو و حذف می‌شود.`
             : ''
         }
         confirmLabel="لغو اشتراک‌گذاری"

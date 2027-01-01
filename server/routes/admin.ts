@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { getAppBaseUrl, getConfigStatus } from '../config.ts';
 import { adminLimiter, requireAdmin } from '../middleware.ts';
@@ -124,6 +124,10 @@ const actionReasonSchema = z.object({
   reason: reasonSchema,
 });
 
+const dongRevokeSchema = actionReasonSchema.extend({
+  userId: z.string().uuid('شناسه گیرنده نامعتبر است.').optional(),
+});
+
 const banSchema = z.object({
   reason: reasonSchema,
   duration: z.enum(['24h', '7d', '30d', 'permanent', 'unban']),
@@ -226,6 +230,78 @@ function bucketsToTrend(buckets: Map<string, number>): Array<{ date: string; cou
 
 function userHasVerifiedMfa(user: { factors?: Array<{ status?: string | null }> | null }): boolean {
   return Array.isArray(user.factors) && user.factors.some((factor) => factor.status === 'verified');
+}
+
+function isMissingColumnError(err: { code?: string; message?: string } | null | undefined): boolean {
+  if (!err) return false;
+  if (err.code === '42703' || err.code === 'PGRST204') return true;
+  const msg = (err.message || '').toLowerCase();
+  return msg.includes('column') && (msg.includes('does not exist') || msg.includes('could not find'));
+}
+
+function isMissingTableOnlyError(err: { code?: string; message?: string } | null | undefined): boolean {
+  if (!err || isMissingColumnError(err)) return false;
+  return isTableMissingError(err);
+}
+
+type AdminClient = ReturnType<typeof getAdminClient>;
+
+async function selectRowsWithFallback(
+  admin: AdminClient,
+  table: string,
+  columnSets: string[],
+  apply?: (query: any) => any
+): Promise<{ data: Array<Record<string, unknown>> | null; error: { code?: string; message?: string } | null }> {
+  let lastError: { code?: string; message?: string } | null = { message: 'query failed' };
+  for (const columns of columnSets) {
+    let query: any = admin.from(table).select(columns);
+    if (apply) query = apply(query);
+    const result = await query;
+    if (!result.error) {
+      return {
+        data: Array.isArray(result.data) ? (result.data as Array<Record<string, unknown>>) : [],
+        error: null,
+      };
+    }
+    lastError = result.error;
+    if (isMissingTableOnlyError(result.error)) {
+      return { data: null, error: result.error };
+    }
+  }
+  return { data: null, error: lastError };
+}
+
+const DONG_EVENT_COLUMN_SETS = [
+  'id, title, owner_id, updated_at, local_id',
+  'id, title, name, owner_id, updated_at, created_at',
+  'id, title, owner_id, updated_at',
+  'id, owner_id, updated_at',
+];
+
+const DONG_ACCESS_COLUMN_SETS = [
+  'event_id, user_id, handle, display_name, created_at, participant_id',
+  'event_id, dong_event_id, user_id, role, created_at',
+  'event_id, user_id, created_at',
+  'dong_event_id, user_id, created_at',
+  'event_id, user_id',
+];
+
+function dongEventIdFromRow(row: Record<string, unknown>): string {
+  return String(row.event_id || row.dong_event_id || '');
+}
+
+function dongEventTitle(row: Record<string, unknown> | undefined): string | null {
+  if (!row) return null;
+  if (typeof row.title === 'string' && row.title) return row.title;
+  if (typeof row.name === 'string' && row.name) return row.name;
+  return null;
+}
+
+function dongEventUpdatedAt(row: Record<string, unknown> | undefined): string | null {
+  if (!row) return null;
+  if (typeof row.updated_at === 'string' && row.updated_at) return row.updated_at;
+  if (typeof row.created_at === 'string' && row.created_at) return row.created_at;
+  return null;
 }
 
 interface ProfileRow {
@@ -565,14 +641,12 @@ router.get('/users/:id', async (req, res) => {
           .select('id, owner_id, grantee_id, kind, local_id, handle, display_name, updated_at')
           .or(`owner_id.eq.${userId},grantee_id.eq.${userId}`)
           .order('updated_at', { ascending: false }),
-        admin
-          .from('dong_event_access')
-          .select('user_id, event_id, dong_event_id, role, created_at')
-          .eq('user_id', userId),
-        admin
-          .from('dong_events')
-          .select('id, title, name, owner_id, updated_at, created_at')
-          .eq('owner_id', userId),
+        selectRowsWithFallback(admin, 'dong_event_access', DONG_ACCESS_COLUMN_SETS, (query) =>
+          query.eq('user_id', userId)
+        ),
+        selectRowsWithFallback(admin, 'dong_events', DONG_EVENT_COLUMN_SETS, (query) =>
+          query.eq('owner_id', userId)
+        ),
         admin
           .from('admin_audit_logs')
           .select('id, admin_email, action, target_user_id, details, created_at')
@@ -664,49 +738,37 @@ router.get('/users/:id', async (req, res) => {
         if (!eid) continue;
         dongEventMap.set(eid, {
           id: eid,
-          title:
-            (typeof ev.title === 'string' && ev.title) ||
-            (typeof ev.name === 'string' && ev.name) ||
-            null,
+          title: dongEventTitle(ev),
           role: 'مالک',
-          updatedAt:
-            (typeof ev.updated_at === 'string' && ev.updated_at) ||
-            (typeof ev.created_at === 'string' && ev.created_at) ||
-            null,
+          updatedAt: dongEventUpdatedAt(ev),
         });
       }
     }
 
     if (!accessRes.error && Array.isArray(accessRes.data)) {
       const extraEventIds = accessRes.data
-        .map((a: Record<string, unknown>) => String(a.event_id || a.dong_event_id || ''))
+        .map((a: Record<string, unknown>) => dongEventIdFromRow(a))
         .filter((eid) => eid && !dongEventMap.has(eid));
 
       const extraTitles = new Map<string, { title: string | null; updatedAt: string | null }>();
       if (extraEventIds.length > 0) {
-        const { data: extraEvs } = await admin
-          .from('dong_events')
-          .select('id, title, name, owner_id, updated_at, created_at')
-          .in('id', extraEventIds);
+        const extraEvsRes = await selectRowsWithFallback(admin, 'dong_events', DONG_EVENT_COLUMN_SETS, (query) =>
+          query.in('id', extraEventIds)
+        );
+        const extraEvs = extraEvsRes.data;
         if (Array.isArray(extraEvs)) {
           for (const ev of extraEvs as Array<Record<string, unknown>>) {
             const eid = String(ev.id || '');
             extraTitles.set(eid, {
-              title:
-                (typeof ev.title === 'string' && ev.title) ||
-                (typeof ev.name === 'string' && ev.name) ||
-                null,
-              updatedAt:
-                (typeof ev.updated_at === 'string' && ev.updated_at) ||
-                (typeof ev.created_at === 'string' && ev.created_at) ||
-                null,
+              title: dongEventTitle(ev),
+              updatedAt: dongEventUpdatedAt(ev),
             });
           }
         }
       }
 
       for (const a of accessRes.data as Array<Record<string, unknown>>) {
-        const eid = String(a.event_id || a.dong_event_id || '');
+        const eid = dongEventIdFromRow(a);
         if (!eid || dongEventMap.has(eid)) continue;
         const meta = extraTitles.get(eid);
         const roleRaw = typeof a.role === 'string' ? a.role : 'عضو';
@@ -1322,27 +1384,17 @@ router.get('/sharing', async (req, res) => {
 
   try {
     const admin = getAdminClient();
-    const [sharesRes, profilesRes, dongResInitial, accessRes] = await Promise.all([
+    const [sharesRes, profilesRes, dongRes, accessRes] = await Promise.all([
       admin
         .from('shared_assets')
         .select('id, owner_id, grantee_id, kind, local_id, handle, display_name, updated_at')
         .order('updated_at', { ascending: false }),
       admin.from('profiles').select('user_id, handle, display_name, email'),
-      admin
-        .from('dong_events')
-        .select('id, title, name, owner_id, updated_at, created_at')
-        .order('updated_at', { ascending: false })
-        .limit(200),
-      admin.from('dong_event_access').select('event_id, dong_event_id, user_id'),
+      selectRowsWithFallback(admin, 'dong_events', DONG_EVENT_COLUMN_SETS, (query) =>
+        query.order('updated_at', { ascending: false })
+      ),
+      selectRowsWithFallback(admin, 'dong_event_access', DONG_ACCESS_COLUMN_SETS),
     ]);
-
-    const dongRes =
-      dongResInitial.error && !isTableMissingError(dongResInitial.error)
-        ? await admin
-            .from('dong_events')
-            .select('id, title, name, owner_id, updated_at, created_at')
-            .limit(200)
-        : dongResInitial;
 
     const profileMap = new Map<
       string,
@@ -1402,41 +1454,98 @@ router.get('/sharing', async (req, res) => {
       );
     }
 
-    // Count members per dong event safely
-    const memberCountMap = new Map<string, number>();
-    if (!accessRes.error && Array.isArray(accessRes.data)) {
-      for (const a of accessRes.data as Array<Record<string, unknown>>) {
-        const eid = String(a.event_id || a.dong_event_id || '');
-        if (!eid) continue;
-        memberCountMap.set(eid, (memberCountMap.get(eid) || 0) + 1);
-      }
+    const rawDongs = !dongRes.error && Array.isArray(dongRes.data) ? dongRes.data : [];
+    const eventMap = new Map<string, Record<string, unknown>>();
+    for (const ev of rawDongs) {
+      const eid = String(ev.id || '');
+      if (eid) eventMap.set(eid, ev);
     }
 
-    const rawDongs = !dongRes.error && Array.isArray(dongRes.data) ? dongRes.data : [];
-    let mappedDongs = rawDongs.map((ev: Record<string, unknown>) => {
-      const eid = String(ev.id || '');
-      const ownerId = typeof ev.owner_id === 'string' ? ev.owner_id : null;
+    const accessRows = !accessRes.error && Array.isArray(accessRes.data) ? accessRes.data : [];
+    const memberCountMap = new Map<string, number>();
+    const eventsWithShares = new Set<string>();
+    const mappedDongShares: Array<{
+      id: string;
+      eventId: string;
+      title: string | null;
+      ownerId: string | null;
+      ownerHandle: string | null;
+      ownerDisplayName: string | null;
+      granteeId: string | null;
+      granteeHandle: string | null;
+      granteeDisplayName: string | null;
+      memberCount: number;
+      updatedAt: string | null;
+    }> = [];
+
+    for (const access of accessRows) {
+      const eid = dongEventIdFromRow(access);
+      const granteeId = typeof access.user_id === 'string' ? access.user_id : null;
+      if (!eid || !granteeId) continue;
+      memberCountMap.set(eid, (memberCountMap.get(eid) || 0) + 1);
+      const event = eventMap.get(eid);
+      const ownerId = event && typeof event.owner_id === 'string' ? event.owner_id : null;
+      if (ownerId && granteeId === ownerId) continue;
+      eventsWithShares.add(eid);
       const owner = ownerId ? profileMap.get(ownerId) : null;
-      return {
-        id: eid,
-        title:
-          (typeof ev.title === 'string' && ev.title) ||
-          (typeof ev.name === 'string' && ev.name) ||
-          null,
+      const grantee = profileMap.get(granteeId);
+      mappedDongShares.push({
+        id: `${eid}:${granteeId}`,
+        eventId: eid,
+        title: dongEventTitle(event),
         ownerId,
         ownerHandle: owner?.handle || null,
         ownerDisplayName: owner?.displayName || null,
-        memberCount: memberCountMap.get(eid) || 0,
+        granteeId,
+        granteeHandle:
+          grantee?.handle || (typeof access.handle === 'string' ? access.handle : null) || null,
+        granteeDisplayName:
+          grantee?.displayName ||
+          (typeof access.display_name === 'string' && access.display_name
+            ? access.display_name
+            : null),
+        memberCount: 0,
         updatedAt:
-          (typeof ev.updated_at === 'string' && ev.updated_at) ||
-          (typeof ev.created_at === 'string' && ev.created_at) ||
-          null,
-      };
-    });
+          (typeof access.created_at === 'string' && access.created_at) || dongEventUpdatedAt(event),
+      });
+    }
 
+    for (const ev of rawDongs) {
+      const eid = String(ev.id || '');
+      if (!eid || eventsWithShares.has(eid)) continue;
+      const ownerId = typeof ev.owner_id === 'string' ? ev.owner_id : null;
+      const owner = ownerId ? profileMap.get(ownerId) : null;
+      mappedDongShares.push({
+        id: eid,
+        eventId: eid,
+        title: dongEventTitle(ev),
+        ownerId,
+        ownerHandle: owner?.handle || null,
+        ownerDisplayName: owner?.displayName || null,
+        granteeId: null,
+        granteeHandle: null,
+        granteeDisplayName: null,
+        memberCount: memberCountMap.get(eid) || 0,
+        updatedAt: dongEventUpdatedAt(ev),
+      });
+    }
+
+    for (const share of mappedDongShares) {
+      share.memberCount = memberCountMap.get(share.eventId) || share.memberCount;
+    }
+
+    let mappedDongs = mappedDongShares;
     if (normalizedSearch) {
       mappedDongs = mappedDongs.filter((d) =>
-        [d.id, d.title, d.ownerHandle, d.ownerDisplayName]
+        [
+          d.id,
+          d.eventId,
+          d.title,
+          d.ownerHandle,
+          d.ownerDisplayName,
+          d.granteeHandle,
+          d.granteeDisplayName,
+        ]
           .filter(Boolean)
           .some((v) => String(v).toLowerCase().includes(normalizedSearch))
       );
@@ -1452,10 +1561,15 @@ router.get('/sharing', async (req, res) => {
     }
     if (dongRes.error) {
       warnings.push(
-        isTableMissingError(dongRes.error)
+        isMissingTableOnlyError(dongRes.error)
           ? 'جدول public.dong_events یافت نشد.'
           : `خطا در خواندن dong_events: ${dongRes.error.message}`
       );
+    }
+    if (accessRes.error && !isMissingTableOnlyError(accessRes.error)) {
+      warnings.push(`خطا در خواندن dong_event_access: ${accessRes.error.message}`);
+    } else if (accessRes.error && isMissingTableOnlyError(accessRes.error)) {
+      warnings.push('جدول public.dong_event_access یافت نشد.');
     }
 
     type SharingItem =
@@ -1482,10 +1596,14 @@ router.get('/sharing', async (req, res) => {
     const totalPages = Math.max(1, Math.ceil(total / limit));
     const safePage = Math.min(page, totalPages);
     const pagedItems = visibleItems.slice((safePage - 1) * limit, safePage * limit);
-    const pagedShares = mappedShares.slice(
-      section === 'assets' ? (safePage - 1) * limit : 0,
-      section === 'assets' ? safePage * limit : mappedShares.length
-    );
+    const pagedShares =
+      section === 'assets'
+        ? mappedShares.slice((safePage - 1) * limit, safePage * limit)
+        : mappedShares;
+    const pagedDongs =
+      section === 'dong'
+        ? mappedDongs.slice((safePage - 1) * limit, safePage * limit)
+        : mappedDongs;
 
     res.json({
       section,
@@ -1498,9 +1616,9 @@ router.get('/sharing', async (req, res) => {
         totalPages,
       },
       availableKinds,
-      dongEvents: section === 'assets' ? [] : mappedDongs,
+      dongEvents: section === 'assets' ? mappedDongs : pagedDongs,
       totals: {
-        all: unified.length,
+        all: mappedShares.length + mappedDongs.length,
         assets: mappedShares.length,
         dong: mappedDongs.length,
       },
@@ -1571,6 +1689,144 @@ router.delete('/sharing/assets/:assetId', async (req, res) => {
       error: err instanceof Error ? err.message : 'خطا در لغو اشتراک‌گذاری',
     });
   }
+});
+
+async function findDongAccessRows(
+  admin: AdminClient,
+  eventId: string,
+  userId?: string
+): Promise<{ rows: Array<Record<string, unknown>>; eventColumn: 'event_id' | 'dong_event_id'; error: { message?: string } | null }> {
+  const attempts: Array<'event_id' | 'dong_event_id'> = ['event_id', 'dong_event_id'];
+  let lastError: { message?: string } | null = null;
+  for (const eventColumn of attempts) {
+    let query = admin
+      .from('dong_event_access')
+      .select('*')
+      .eq(eventColumn, eventId);
+    if (userId) query = query.eq('user_id', userId);
+    const result = await query;
+    if (!result.error) {
+      return {
+        rows: Array.isArray(result.data) ? (result.data as Array<Record<string, unknown>>) : [],
+        eventColumn,
+        error: null,
+      };
+    }
+    lastError = result.error;
+    if (isMissingTableOnlyError(result.error)) {
+      return { rows: [], eventColumn, error: result.error };
+    }
+  }
+  return { rows: [], eventColumn: 'event_id', error: lastError };
+}
+
+async function revokeDongShare(req: Request, res: Response) {
+  const eventParsed = uuidParamSchema.safeParse(req.params.eventId || req.params.id);
+  const userFromParams = req.params.userId
+    ? uuidParamSchema.safeParse(req.params.userId)
+    : null;
+  const bodyParsed = dongRevokeSchema.safeParse(req.body);
+  if (!eventParsed.success) {
+    res.status(400).json({ error: 'شناسه رویداد دونگ نامعتبر است.' });
+    return;
+  }
+  if (userFromParams && !userFromParams.success) {
+    res.status(400).json({ error: 'شناسه گیرنده نامعتبر است.' });
+    return;
+  }
+  if (!bodyParsed.success) {
+    res.status(400).json({ error: bodyParsed.error.issues[0]?.message });
+    return;
+  }
+
+  const eventId = eventParsed.data;
+  const requestedUserId = userFromParams?.success ? userFromParams.data : bodyParsed.data.userId;
+  const { reason } = bodyParsed.data;
+
+  try {
+    const admin = getAdminClient();
+    const eventRes = await selectRowsWithFallback(admin, 'dong_events', DONG_EVENT_COLUMN_SETS, (query) =>
+      query.eq('id', eventId)
+    );
+    const event = eventRes.data?.[0];
+    if (eventRes.error || !event) {
+      res.status(404).json({ error: 'رویداد دونگ مورد نظر یافت نشد.' });
+      return;
+    }
+
+    const accessLookup = await findDongAccessRows(admin, eventId, requestedUserId);
+    if (accessLookup.error) {
+      res.status(500).json({ error: `خواندن اشتراک دونگ ناموفق بود: ${accessLookup.error.message}` });
+      return;
+    }
+
+    const ownerId = typeof event.owner_id === 'string' ? event.owner_id : null;
+    const candidateRows = accessLookup.rows.filter((row) => {
+      const uid = typeof row.user_id === 'string' ? row.user_id : '';
+      return uid && uid !== ownerId;
+    });
+
+    if (candidateRows.length === 0) {
+      res.status(404).json({ error: 'رکورد اشتراک دونگ مورد نظر یافت نشد.' });
+      return;
+    }
+    if (!requestedUserId && candidateRows.length > 1) {
+      res.status(400).json({ error: 'برای لغو اشتراک دونگ باید گیرنده مشخص شود.' });
+      return;
+    }
+
+    const target = requestedUserId
+      ? candidateRows.find((row) => row.user_id === requestedUserId)
+      : candidateRows[0];
+    if (!target || typeof target.user_id !== 'string') {
+      res.status(404).json({ error: 'رکورد اشتراک دونگ مورد نظر یافت نشد.' });
+      return;
+    }
+
+    const { error: delErr } = await admin
+      .from('dong_event_access')
+      .delete()
+      .eq(accessLookup.eventColumn, eventId)
+      .eq('user_id', target.user_id);
+    if (delErr) {
+      res.status(500).json({ error: `لغو اشتراک دونگ ناموفق بود: ${delErr.message}` });
+      return;
+    }
+
+    const audit = await writeAuditLog({
+      adminEmail: req.admin!.email,
+      action: 'revoke_dong_event_access',
+      targetUserId: ownerId,
+      details: {
+        reason,
+        eventId,
+        userId: target.user_id,
+        title: dongEventTitle(event),
+        handle: typeof target.handle === 'string' ? target.handle : null,
+        displayName: typeof target.display_name === 'string' ? target.display_name : null,
+      },
+    });
+
+    res.json({
+      ok: true,
+      message: 'اشتراک رویداد دونگ با موفقیت لغو شد.',
+      audit,
+    });
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'خطا در لغو اشتراک دونگ',
+    });
+  }
+}
+
+router.delete('/sharing/dong/:eventId', (req, res) => {
+  void revokeDongShare(req, res);
+});
+router.delete('/sharing/dong/:eventId/:userId', (req, res) => {
+  void revokeDongShare(req, res);
+});
+router.delete('/sharing/dong-access/:eventId/:userId', (req, res) => {
+  void revokeDongShare(req, res);
 });
 
 // ---------------------------------------------------------------------------
