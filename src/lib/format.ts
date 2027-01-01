@@ -99,6 +99,40 @@ export function getAuditActionLabel(action: string): string {
   return AUDIT_ACTION_LABELS[action] || action;
 }
 
+export const USER_ACTIVITY_LABELS: Record<string, string> = {
+  signup: 'ثبت‌نام',
+  user_signedup: 'ثبت‌نام',
+  recovery_requested: 'درخواست بازیابی رمز',
+  user_recovery_requested: 'درخواست بازیابی رمز',
+  password_changed: 'تغییر رمز عبور',
+  user_modified_password: 'تغییر رمز عبور',
+  confirmation_requested: 'درخواست تأیید ایمیل',
+  user_confirmation_requested: 'درخواست تأیید ایمیل',
+  email_confirmed: 'تأیید ایمیل',
+  email_change_requested: 'درخواست تغییر ایمیل',
+  last_sign_in: 'آخرین ورود',
+  login: 'ورود',
+  logout: 'خروج',
+  token_refreshed: 'تمدید نشست',
+  token_revoked: 'ابطال نشست',
+  user_updated: 'به‌روزرسانی حساب',
+  snapshot_sync: 'همگام‌سازی ابری',
+  snapshot_history: 'ذخیره تاریخچه اسنپ‌شات',
+};
+
+export const USER_ACTIVITY_FILTERS: Array<{ id: string; label: string }> = [
+  { id: 'all', label: 'همه' },
+  { id: 'recovery', label: 'درخواست بازیابی/ریست رمز' },
+  { id: 'login', label: 'ورود' },
+  { id: 'signup', label: 'ثبت‌نام' },
+  { id: 'email', label: 'تأیید ایمیل' },
+  { id: 'sync', label: 'همگام‌سازی' },
+];
+
+export function getUserActivityLabel(action: string): string {
+  return USER_ACTIVITY_LABELS[action] || action;
+}
+
 export const SHARED_KIND_LABELS: Record<string, string> = {
   card: 'کارت بانکی',
   account: 'حساب بانکی',

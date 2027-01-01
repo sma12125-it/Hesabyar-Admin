@@ -78,6 +78,7 @@ function AdminShell() {
 
   const [activePage, setActivePage] = useState<NavPage>('overview');
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
+  const [userDetailReturnTo, setUserDetailReturnTo] = useState<NavPage>('users');
   const [userSearchQuery, setUserSearchQuery] = useState('');
   const [userFilter, setUserFilter] = useState<UserFilter>('all');
   const [quickSearch, setQuickSearch] = useState('');
@@ -194,9 +195,14 @@ function AdminShell() {
   };
 
   const openUserDetail = (userId: string) => {
+    setUserDetailReturnTo(activePage);
     setSelectedUserId(userId);
-    setActivePage('users');
     setMobileMenuOpen(false);
+  };
+
+  const closeUserDetail = () => {
+    setSelectedUserId(null);
+    setActivePage(userDetailReturnTo);
   };
 
   const navigateTo = (page: NavPage) => {
@@ -204,6 +210,19 @@ function AdminShell() {
     setSelectedUserId(null);
     setMobileMenuOpen(false);
   };
+
+  const userDetailBackLabel =
+    userDetailReturnTo === 'sharing'
+      ? 'بازگشت به اشتراک'
+      : userDetailReturnTo === 'audit'
+        ? 'بازگشت به گزارش'
+        : userDetailReturnTo === 'overview'
+          ? 'بازگشت به داشبورد'
+          : userDetailReturnTo === 'health'
+            ? 'بازگشت به سیستم'
+            : userDetailReturnTo === 'settings'
+              ? 'بازگشت به تنظیمات'
+              : 'بازگشت به کاربران';
 
   const handleQuickSearchSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -454,6 +473,19 @@ function AdminShell() {
 
         <main className="mx-auto w-full min-w-0 max-w-[1360px] flex-1 px-3 py-3 pb-20 sm:px-6 sm:py-5 md:pb-6">
           <Suspense fallback={<PageSkeleton />}>
+          {selectedUserId ? (
+            <UserDetailView
+              userId={selectedUserId}
+              smtpConfigured={Boolean(configStatus?.smtpConfigured)}
+              backLabel={userDetailBackLabel}
+              onBack={closeUserDetail}
+              onUserDeleted={() => {
+                setSelectedUserId(null);
+                setActivePage(userDetailReturnTo);
+              }}
+            />
+          ) : (
+            <>
           {activePage === 'overview' && (
             <OverviewView
               isDark={isDark}
@@ -468,24 +500,13 @@ function AdminShell() {
             />
           )}
 
-          {activePage === 'users' &&
-            (selectedUserId ? (
-              <UserDetailView
-                userId={selectedUserId}
-                smtpConfigured={Boolean(configStatus?.smtpConfigured)}
-                onBack={() => setSelectedUserId(null)}
-                onUserDeleted={() => {
-                  setSelectedUserId(null);
-                  setActivePage('users');
-                }}
-              />
-            ) : (
+          {activePage === 'users' && (
               <UsersView
                 initialSearch={userSearchQuery}
                 initialFilter={userFilter}
                 onSelectUser={openUserDetail}
               />
-            ))}
+          )}
 
           {activePage === 'sharing' && (
             <SharingMonitorView onSelectUser={openUserDetail} />
@@ -504,6 +525,8 @@ function AdminShell() {
               onApiBaseUrlChanged={handleApiBaseUrlChanged}
             />
           )}
+            </>
+          )}
           </Suspense>
         </main>
       </div>
@@ -515,7 +538,7 @@ function AdminShell() {
         <div className="grid grid-cols-4" data-mobile-nav="true">
           {mobilePrimaryNav.map((item) => {
             const Icon = item.icon;
-            const active = activePage === item.id && !(item.id === 'users' && selectedUserId);
+            const active = activePage === item.id;
             return (
               <button
                 key={item.id}

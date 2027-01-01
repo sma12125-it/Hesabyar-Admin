@@ -13,7 +13,11 @@ import {
   formatFaNumber,
   getSharedKindLabel,
 } from '../lib/format';
-import type { AuditWriteResult, SharingMonitorResponse } from '../types/admin';
+import type {
+  AuditWriteResult,
+  SharingMonitorItem,
+  SharingMonitorResponse,
+} from '../types/admin';
 import { ConfirmActionModal } from './ui/ConfirmActionModal';
 import { useToast } from './ui/Toast';
 import { ActionMenu } from './ui/ActionMenu';
@@ -27,13 +31,13 @@ interface SharingMonitorViewProps {
 
 export function SharingMonitorView({ onSelectUser }: SharingMonitorViewProps) {
   const { pushToast } = useToast();
-  const [section, setSection] = useState<'assets' | 'dong'>('assets');
+  const [section, setSection] = useState<'all' | 'assets' | 'dong'>('all');
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [kind, setKind] = useState('all');
   const [page, setPage] = useState(1);
 
-  const initialSharingPath = '/api/admin/sharing?search=&kind=all&page=1&limit=25';
+  const initialSharingPath = '/api/admin/sharing?search=&kind=all&section=all&page=1&limit=25';
   const [data, setData] = useState<SharingMonitorResponse | null>(() =>
     peekAdminCache<SharingMonitorResponse>(initialSharingPath)
   );
@@ -62,6 +66,7 @@ export function SharingMonitorView({ onSelectUser }: SharingMonitorViewProps) {
     const qs = new URLSearchParams({
       search,
       kind,
+      section,
       page: String(page),
       limit: '25',
     });
@@ -79,7 +84,7 @@ export function SharingMonitorView({ onSelectUser }: SharingMonitorViewProps) {
     } finally {
       setLoading(false);
     }
-  }, [search, kind, page]);
+  }, [search, kind, page, section]);
 
   useEffect(() => {
     load();
@@ -107,7 +112,15 @@ export function SharingMonitorView({ onSelectUser }: SharingMonitorViewProps) {
     }
   };
 
-  const activeFilterCount = (section !== 'assets' ? 1 : 0) + (kind !== 'all' ? 1 : 0);
+  const activeFilterCount =
+    (section !== 'all' ? 1 : 0) + (kind !== 'all' && section !== 'dong' ? 1 : 0);
+
+  const visibleItems: SharingMonitorItem[] =
+    data?.items && data.items.length > 0
+      ? data.items
+      : section === 'dong'
+        ? (data?.dongEvents || []).map((item) => ({ type: 'dong' as const, ...item }))
+        : (data?.sharedAssets || []).map((item) => ({ type: 'asset' as const, ...item }));
 
   return (
     <div className="min-w-0 space-y-3">
@@ -147,17 +160,31 @@ export function SharingMonitorView({ onSelectUser }: SharingMonitorViewProps) {
           <p className="mb-2 text-[11px] font-semibold text-slate-500">بخش</p>
           <div className="flex flex-wrap gap-1.5">
             <FilterChoice
+              active={section === 'all'}
+              label={`همه اشتراک‌ها (${formatFaNumber(data?.totals?.all ?? data?.pagination.total ?? 0)})`}
+              onClick={() => {
+                setSection('all');
+                setPage(1);
+              }}
+            />
+            <FilterChoice
               active={section === 'assets'}
-              label={`دارایی‌ها (${formatFaNumber(data?.pagination.total ?? 0)})`}
-              onClick={() => setSection('assets')}
+              label={`اشتراک دارایی‌ها (${formatFaNumber(data?.totals?.assets ?? 0)})`}
+              onClick={() => {
+                setSection('assets');
+                setPage(1);
+              }}
             />
             <FilterChoice
               active={section === 'dong'}
-              label={`دونگ (${formatFaNumber(data?.dongEvents.length ?? 0)})`}
-              onClick={() => setSection('dong')}
+              label={`رویدادهای دونگ (${formatFaNumber(data?.totals?.dong ?? data?.dongEvents.length ?? 0)})`}
+              onClick={() => {
+                setSection('dong');
+                setPage(1);
+              }}
             />
           </div>
-          {section === 'assets' && (
+          {section !== 'dong' && (
             <>
               <p className="mb-2 mt-3 text-[11px] font-semibold text-slate-500">نوع دارایی</p>
               <div className="flex flex-wrap gap-1.5">
@@ -192,29 +219,30 @@ export function SharingMonitorView({ onSelectUser }: SharingMonitorViewProps) {
               <div key={i} className="h-12 animate-pulse bg-slate-50/80 dark:bg-slate-800/40" />
             ))}
           </div>
-        ) : section === 'assets' ? (
-          !data || data.sharedAssets.length === 0 ? (
-            <div className="px-4 py-10 text-center text-xs text-slate-500">موردی یافت نشد.</div>
-          ) : (
-            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-              {data.sharedAssets.map((s) => (
-                <li key={s.id} className="flex min-w-0 items-center gap-2.5 px-3 py-2">
+        ) : !data || visibleItems.length === 0 ? (
+          <div className="px-4 py-10 text-center text-xs text-slate-500">موردی یافت نشد.</div>
+        ) : (
+          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+            {visibleItems.map((item) =>
+              item.type === 'asset' ? (
+                <li key={`asset-${item.id}`} className="flex min-w-0 items-center gap-2.5 px-3 py-2">
                   <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-violet-600 text-[10px] font-bold text-white">
-                    {(s.displayName || s.kind || 'ا').slice(0, 1)}
+                    {(item.displayName || item.kind || 'ا').slice(0, 1)}
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex min-w-0 items-center gap-2">
                       <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
-                        {s.displayName || 'بدون برچسب'}
+                        {item.displayName || 'بدون برچسب'}
                       </p>
-                      <StatusPill tone="violet">{getSharedKindLabel(s.kind)}</StatusPill>
+                      <StatusPill tone="violet">دارایی</StatusPill>
+                      <StatusPill tone="muted">{getSharedKindLabel(item.kind)}</StatusPill>
                     </div>
                     <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
-                      {s.ownerDisplayName || s.ownerHandle || 'مالک'} ← {s.granteeDisplayName || s.granteeHandle || 'گیرنده'}
+                      {item.ownerDisplayName || item.ownerHandle || 'مالک'} ← {item.granteeDisplayName || item.granteeHandle || 'گیرنده'}
                     </p>
                   </div>
                   <span className="hidden shrink-0 text-[11px] tabular-nums text-slate-500 sm:inline">
-                    {formatFaDateTime(s.updatedAt)}
+                    {formatFaDateTime(item.updatedAt)}
                   </span>
                   <ActionMenu
                     ariaLabel="اقدامات اشتراک"
@@ -222,17 +250,17 @@ export function SharingMonitorView({ onSelectUser }: SharingMonitorViewProps) {
                       {
                         id: 'owner',
                         label: 'جزئیات مالک',
-                        hidden: !s.ownerId,
+                        hidden: !item.ownerId,
                         tone: 'accent',
                         icon: <Eye className="h-3.5 w-3.5" />,
-                        onSelect: () => s.ownerId && onSelectUser(s.ownerId),
+                        onSelect: () => item.ownerId && onSelectUser(item.ownerId),
                       },
                       {
                         id: 'grantee',
                         label: 'جزئیات گیرنده',
-                        hidden: !s.granteeId,
+                        hidden: !item.granteeId,
                         icon: <Eye className="h-3.5 w-3.5" />,
-                        onSelect: () => s.granteeId && onSelectUser(s.granteeId),
+                        onSelect: () => item.granteeId && onSelectUser(item.granteeId),
                       },
                       {
                         id: 'revoke',
@@ -242,51 +270,48 @@ export function SharingMonitorView({ onSelectUser }: SharingMonitorViewProps) {
                         onSelect: () => {
                           setModalError(null);
                           setRevokeTarget({
-                            id: s.id,
-                            label: s.displayName || getSharedKindLabel(s.kind),
-                            ownerHandle: s.ownerHandle,
-                            granteeHandle: s.granteeHandle,
+                            id: item.id,
+                            label: item.displayName || getSharedKindLabel(item.kind),
+                            ownerHandle: item.ownerHandle,
+                            granteeHandle: item.granteeHandle,
                           });
                         },
                       },
                     ]}
                   />
                 </li>
-              ))}
-            </ul>
-          )
-        ) : !data || data.dongEvents.length === 0 ? (
-          <div className="px-4 py-10 text-center text-xs text-slate-500">رویداد دونگی یافت نشد.</div>
-        ) : (
-          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-            {data.dongEvents.map((ev) => (
-              <li key={ev.id}>
-                <button
-                  type="button"
-                  onClick={() => ev.ownerId && onSelectUser(ev.ownerId)}
-                  className="flex w-full min-w-0 items-center gap-2.5 px-3 py-2 text-right hover:bg-violet-50/60 dark:hover:bg-violet-950/20"
-                >
-                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sky-600 text-[10px] font-bold text-white">
-                    {(ev.title || 'د').slice(0, 1)}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
-                      {ev.title || 'بدون عنوان'}
-                    </p>
-                    <p className="truncate text-[11px] text-slate-500">
-                      {ev.ownerDisplayName || ev.ownerHandle || 'مالک'} · {formatFaNumber(ev.memberCount)} نفر
-                    </p>
-                  </div>
-                  <span className="hidden shrink-0 text-[11px] tabular-nums text-slate-500 sm:inline">
-                    {formatFaDateTime(ev.updatedAt)}
-                  </span>
-                </button>
-              </li>
-            ))}
+              ) : (
+                <li key={`dong-${item.id}`}>
+                  <button
+                    type="button"
+                    onClick={() => item.ownerId && onSelectUser(item.ownerId)}
+                    className="flex w-full min-w-0 items-center gap-2.5 px-3 py-2 text-right hover:bg-violet-50/60 dark:hover:bg-violet-950/20"
+                  >
+                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sky-600 text-[10px] font-bold text-white">
+                      {(item.title || 'د').slice(0, 1)}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                          {item.title || 'بدون عنوان'}
+                        </p>
+                        <StatusPill tone="info">دونگ</StatusPill>
+                      </div>
+                      <p className="truncate text-[11px] text-slate-500">
+                        {item.ownerDisplayName || item.ownerHandle || 'مالک'} · {formatFaNumber(item.memberCount)} نفر
+                      </p>
+                    </div>
+                    <span className="hidden shrink-0 text-[11px] tabular-nums text-slate-500 sm:inline">
+                      {formatFaDateTime(item.updatedAt)}
+                    </span>
+                  </button>
+                </li>
+              )
+            )}
           </ul>
         )}
 
-        {section === 'assets' && data && (
+        {data && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-3 py-2.5 text-xs text-slate-600 dark:border-slate-800 dark:text-slate-400">
             <span className="tabular-nums">
               {formatFaNumber(data.pagination.total)} · صفحه {formatFaNumber(data.pagination.page)} از{' '}
