@@ -6,6 +6,7 @@ import {
   getEffectiveAppUrl,
   getEffectiveCorsAllowedOriginsRaw,
   getEmailTemplate,
+  getPersistedEmailTemplatesRaw,
   getSmtpConfig,
   getSupabaseAnonKey,
   getSupabaseServiceRoleKey,
@@ -13,8 +14,14 @@ import {
   setPersistedSettingsSnapshot,
   type PersistedSettingsSnapshot,
 } from './config.ts';
-import { getAdminClient, isTableMissingError } from './supabase.ts';
+import { getAdminClient, isColumnMissingError, isTableMissingError } from './supabase.ts';
 import { isSupabaseRuntimeOverrideActive } from './runtimeOverride.ts';
+import {
+  findEmailTemplate,
+  normalizeEmailTemplates,
+  passwordResetFieldsFromTemplate,
+  type EmailTemplateRecord,
+} from './emailTemplates.ts';
 
 const CACHE_TTL_MS = 30_000;
 const ENC_PREFIX = 'enc:v1:';
@@ -34,6 +41,7 @@ export interface StoredSettingsJson {
   emailBodyText?: string;
   emailButtonText?: string;
   emailFooterText?: string;
+  emailTemplates?: EmailTemplateRecord[];
 }
 
 export interface SettingsLoadState {
@@ -42,6 +50,7 @@ export interface SettingsLoadState {
   updatedAt: string | null;
   updatedBy: string | null;
   decryptFailed: boolean;
+  emailTemplatesColumnMissing: boolean;
 }
 
 interface CacheEntry {
@@ -119,6 +128,16 @@ function parseStoredSettings(raw: unknown): StoredSettingsJson {
     emailBodyText: asOptionalString(obj.emailBodyText),
     emailButtonText: asOptionalString(obj.emailButtonText),
     emailFooterText: asOptionalString(obj.emailFooterText),
+    emailTemplates: Array.isArray(obj.emailTemplates)
+      ? normalizeEmailTemplates(obj.emailTemplates, {
+          emailSubject: asOptionalString(obj.emailSubject),
+          emailHeaderTitle: asOptionalString(obj.emailHeaderTitle),
+          emailHeaderSubtitle: asOptionalString(obj.emailHeaderSubtitle),
+          emailBodyText: asOptionalString(obj.emailBodyText),
+          emailButtonText: asOptionalString(obj.emailButtonText),
+          emailFooterText: asOptionalString(obj.emailFooterText),
+        })
+      : undefined,
   };
 }
 
@@ -154,6 +173,7 @@ function applySnapshotFromStored(stored: StoredSettingsJson | null): { decryptFa
     emailBodyText: stored.emailBodyText,
     emailButtonText: stored.emailButtonText,
     emailFooterText: stored.emailFooterText,
+    emailTemplates: stored.emailTemplates,
   };
   setPersistedSettingsSnapshot(snapshot);
   return { decryptFailed };
@@ -166,6 +186,7 @@ async function loadFromDatabase(): Promise<CacheEntry> {
     updatedAt: null,
     updatedBy: null,
     decryptFailed: false,
+    emailTemplatesColumnMissing: false,
   };
 
   if (!getConfigStatus().supabaseConfigured) {
@@ -175,11 +196,23 @@ async function loadFromDatabase(): Promise<CacheEntry> {
 
   try {
     const admin = getAdminClient();
-    const { data, error } = await admin
+    let emailTemplatesColumnMissing = false;
+    let query = await admin
       .from('admin_settings')
-      .select('settings, updated_at, updated_by')
+      .select('settings, email_templates, updated_at, updated_by')
       .eq('id', 1)
       .maybeSingle();
+
+    if (query.error && isColumnMissingError(query.error, 'email_templates')) {
+      emailTemplatesColumnMissing = true;
+      query = await admin
+        .from('admin_settings')
+        .select('settings, updated_at, updated_by')
+        .eq('id', 1)
+        .maybeSingle();
+    }
+
+    const { data, error } = query;
 
     if (error) {
       if (isTableMissingError(error)) {
@@ -196,10 +229,33 @@ async function loadFromDatabase(): Promise<CacheEntry> {
 
     if (!data) {
       setPersistedSettingsSnapshot(null);
-      return { loadedAt: Date.now(), stored: null, state: emptyState };
+      return {
+        loadedAt: Date.now(),
+        stored: null,
+        state: { ...emptyState, emailTemplatesColumnMissing },
+      };
     }
 
     const stored = parseStoredSettings(data.settings);
+    const columnTemplates = !emailTemplatesColumnMissing && Array.isArray((data as { email_templates?: unknown }).email_templates)
+      ? (data as { email_templates?: unknown }).email_templates
+      : undefined;
+    stored.emailTemplates = normalizeEmailTemplates(
+      Array.isArray(columnTemplates) && columnTemplates.length > 0
+        ? columnTemplates
+        : stored.emailTemplates,
+      stored
+    );
+    const passwordReset = findEmailTemplate(stored.emailTemplates, 'password_reset');
+    if (passwordReset) {
+      const synced = passwordResetFieldsFromTemplate(passwordReset);
+      stored.emailSubject = stored.emailSubject || synced.emailSubject;
+      stored.emailHeaderTitle = stored.emailHeaderTitle || synced.emailHeaderTitle;
+      stored.emailHeaderSubtitle = stored.emailHeaderSubtitle || synced.emailHeaderSubtitle;
+      stored.emailBodyText = stored.emailBodyText || synced.emailBodyText;
+      stored.emailButtonText = stored.emailButtonText || synced.emailButtonText;
+      stored.emailFooterText = stored.emailFooterText || synced.emailFooterText;
+    }
     const { decryptFailed } = applySnapshotFromStored(stored);
     return {
       loadedAt: Date.now(),
@@ -210,6 +266,7 @@ async function loadFromDatabase(): Promise<CacheEntry> {
         updatedAt: typeof data.updated_at === 'string' ? data.updated_at : null,
         updatedBy: typeof data.updated_by === 'string' ? data.updated_by : null,
         decryptFailed,
+        emailTemplatesColumnMissing,
       },
     };
   } catch {
@@ -247,6 +304,7 @@ export function getSettingsLoadState(): SettingsLoadState {
       updatedAt: null,
       updatedBy: null,
       decryptFailed: false,
+      emailTemplatesColumnMissing: false,
     }
   );
 }
@@ -270,6 +328,8 @@ export interface PublicAdminSettings {
   emailBodyText: string;
   emailButtonText: string;
   emailFooterText: string;
+  emailTemplates: EmailTemplateRecord[];
+  emailTemplatesColumnMissing: boolean;
   supabaseUrl: string;
   supabaseAnonKeyConfigured: boolean;
   supabaseServiceRoleKeyConfigured: boolean;
@@ -284,7 +344,9 @@ export interface PublicAdminSettings {
 export async function getPublicAdminSettings(): Promise<PublicAdminSettings> {
   const state = await ensureSettingsLoaded();
   const smtp = getSmtpConfig();
-  const template = getEmailTemplate();
+  const templates = normalizeEmailTemplates(getPersistedEmailTemplatesRaw(), getEmailTemplate());
+  const passwordReset = findEmailTemplate(templates, 'password_reset');
+  const template = passwordReset ? passwordResetFieldsFromTemplate(passwordReset) : getEmailTemplate();
   return {
     appUrl: getEffectiveAppUrl(),
     corsAllowedOrigins: getEffectiveCorsAllowedOriginsRaw(),
@@ -300,6 +362,8 @@ export async function getPublicAdminSettings(): Promise<PublicAdminSettings> {
     emailBodyText: template.emailBodyText,
     emailButtonText: template.emailButtonText,
     emailFooterText: template.emailFooterText,
+    emailTemplates: templates,
+    emailTemplatesColumnMissing: state.emailTemplatesColumnMissing,
     supabaseUrl: getSupabaseUrl(),
     supabaseAnonKeyConfigured: Boolean(getSupabaseAnonKey()),
     supabaseServiceRoleKeyConfigured: Boolean(getSupabaseServiceRoleKey()),
@@ -327,6 +391,7 @@ export interface SettingsPatch {
   emailBodyText?: string;
   emailButtonText?: string;
   emailFooterText?: string;
+  emailTemplates?: unknown;
 }
 
 export async function saveAdminSettings(params: {
@@ -362,6 +427,50 @@ export async function saveAdminSettings(params: {
   assignString('emailButtonText', params.patch.emailButtonText);
   assignString('emailFooterText', params.patch.emailFooterText);
 
+  const legacyTouched =
+    params.patch.emailSubject !== undefined ||
+    params.patch.emailHeaderTitle !== undefined ||
+    params.patch.emailHeaderSubtitle !== undefined ||
+    params.patch.emailBodyText !== undefined ||
+    params.patch.emailButtonText !== undefined ||
+    params.patch.emailFooterText !== undefined;
+
+  if (params.patch.emailTemplates !== undefined) {
+    next.emailTemplates = normalizeEmailTemplates(params.patch.emailTemplates, next);
+    changedFields.push('emailTemplates');
+  } else {
+    const templates = normalizeEmailTemplates(next.emailTemplates, next);
+    if (legacyTouched) {
+      next.emailTemplates = templates.map((template) =>
+        template.key === 'password_reset'
+          ? {
+              ...template,
+              subject: next.emailSubject || template.subject,
+              heading: next.emailHeaderTitle || template.heading,
+              subtitle: next.emailHeaderSubtitle || template.subtitle,
+              bodyText: next.emailBodyText || template.bodyText,
+              buttonText: next.emailButtonText || template.buttonText,
+              footerText: next.emailFooterText || template.footerText,
+            }
+          : template
+      );
+      changedFields.push('emailTemplates');
+    } else {
+      next.emailTemplates = templates;
+    }
+  }
+
+  const passwordReset = findEmailTemplate(next.emailTemplates || [], 'password_reset');
+  if (passwordReset) {
+    const synced = passwordResetFieldsFromTemplate(passwordReset);
+    next.emailSubject = synced.emailSubject;
+    next.emailHeaderTitle = synced.emailHeaderTitle;
+    next.emailHeaderSubtitle = synced.emailHeaderSubtitle;
+    next.emailBodyText = synced.emailBodyText;
+    next.emailButtonText = synced.emailButtonText;
+    next.emailFooterText = synced.emailFooterText;
+  }
+
   if (params.patch.smtpPort !== undefined) {
     if (next.smtpPort !== params.patch.smtpPort) changedFields.push('smtpPort');
     next.smtpPort = params.patch.smtpPort;
@@ -373,15 +482,23 @@ export async function saveAdminSettings(params: {
   }
 
   const admin = getAdminClient();
-  const { error } = await admin.from('admin_settings').upsert(
-    {
-      id: 1,
-      settings: next,
-      updated_at: new Date().toISOString(),
-      updated_by: params.updatedBy.toLowerCase(),
-    },
-    { onConflict: 'id' }
-  );
+  const rowPayload: Record<string, unknown> = {
+    id: 1,
+    settings: next,
+    updated_at: new Date().toISOString(),
+    updated_by: params.updatedBy.toLowerCase(),
+  };
+  if (!state.emailTemplatesColumnMissing) {
+    rowPayload.email_templates = next.emailTemplates || [];
+  }
+
+  let { error } = await admin.from('admin_settings').upsert(rowPayload, { onConflict: 'id' });
+
+  if (error && isColumnMissingError(error, 'email_templates')) {
+    delete rowPayload.email_templates;
+    const retry = await admin.from('admin_settings').upsert(rowPayload, { onConflict: 'id' });
+    error = retry.error;
+  }
 
   if (error) {
     if (isTableMissingError(error)) {

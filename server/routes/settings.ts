@@ -45,6 +45,7 @@ const settingsUpdateSchema = z
     emailBodyText: optionalTrimmed(2000),
     emailButtonText: optionalTrimmed(80),
     emailFooterText: optionalTrimmed(500),
+    emailTemplates: z.array(z.record(z.string(), z.unknown())).max(40).optional(),
   })
   .refine((data) => Object.values(data).some((value) => value !== undefined), {
     message: 'هیچ فیلدی برای ذخیره ارسال نشده است.',

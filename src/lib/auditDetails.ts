@@ -56,6 +56,8 @@ const FIELD_LABELS: Record<string, string> = {
   adminEmailsCount: 'تعداد ایمیل‌های ادمین',
   sent: 'ارسال شد',
   error: 'خطا',
+  expiresInHours: 'مهلت اعتبار لینک (ساعت)',
+  method: 'روش',
 };
 
 const VALUE_LABELS: Record<string, string> = {
@@ -70,6 +72,7 @@ const VALUE_LABELS: Record<string, string> = {
   '30d': '۳۰ روز',
   permanent: 'دائمی',
   unban: 'رفع مسدودیت',
+  self_service_link: 'لینک تأیید کاربر',
 };
 
 const KIND_KEYS = new Set(['kind', 'assetKind', 'asset_kind']);

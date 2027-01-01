@@ -1,6 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
-import { getAppBaseUrl, getConfigStatus } from '../config.ts';
+import { getAppBaseUrl, getBackendPublicOrigin, getConfigStatus } from '../config.ts';
 import { adminLimiter, requireAdmin } from '../middleware.ts';
 import {
   getAdminClient,
@@ -15,7 +15,11 @@ import {
 } from '../privacy.ts';
 import { writeAuditLog } from '../audit.ts';
 import { buildUserActivityTimeline } from '../userActivity.ts';
-import { sendPersianPasswordResetEmail } from '../mailer.ts';
+import { sendPersianPasswordResetEmail, sendTemplatedEmail } from '../mailer.ts';
+import {
+  ACCOUNT_DELETION_TOKEN_TTL_HOURS,
+  createAccountDeletionToken,
+} from '../accountDeletion.ts';
 import {
   buildCacheKey,
   cacheGet,
@@ -928,6 +932,105 @@ router.post('/users/:id/send-reset', async (req, res) => {
   } catch (err) {
     res.status(500).json({
       error: err instanceof Error ? err.message : 'خطا در ارسال لینک بازیابی رمز',
+    });
+  }
+});
+
+router.post('/users/:id/send-deletion-link', async (req, res) => {
+  const idParsed = uuidParamSchema.safeParse(req.params.id);
+  const bodyParsed = actionReasonSchema.safeParse(req.body);
+  if (!idParsed.success) {
+    res.status(400).json({ error: idParsed.error.issues[0]?.message });
+    return;
+  }
+  if (!bodyParsed.success) {
+    res.status(400).json({ error: bodyParsed.error.issues[0]?.message });
+    return;
+  }
+
+  const userId = idParsed.data;
+  const { reason } = bodyParsed.data;
+
+  if (userId === req.admin!.id) {
+    res.status(400).json({ error: 'امکان ارسال لینک حذف برای حساب ادمین فعلی وجود ندارد.' });
+    return;
+  }
+
+  try {
+    const admin = getAdminClient();
+    const { data: userRes, error: userErr } = await admin.auth.admin.getUserById(userId);
+    if (userErr || !userRes?.user?.email) {
+      res.status(404).json({ error: 'کاربر یا ایمیل معتبر برای او یافت نشد.' });
+      return;
+    }
+
+    const email = userRes.user.email;
+    const { data: profile } = await admin
+      .from('profiles')
+      .select('display_name')
+      .eq('user_id', userId)
+      .maybeSingle();
+
+    if (!getConfigStatus().smtpConfigured) {
+      res.status(503).json({
+        error: 'برای ارسال ایمیل حذف حساب باید تنظیمات SMTP روی سرور کامل باشد.',
+      });
+      return;
+    }
+
+    const backendOrigin = getBackendPublicOrigin();
+    if (!backendOrigin) {
+      res.status(503).json({
+        error:
+          'آدرس عمومی سرور مشخص نیست. متغیر ADMIN_PUBLIC_URL را تنظیم کنید یا سرویس را روی Render با RENDER_EXTERNAL_URL اجرا کنید.',
+      });
+      return;
+    }
+
+    const { rawToken } = await createAccountDeletionToken({
+      userId,
+      email,
+      createdBy: req.admin!.email,
+    });
+    const actionLink = `${backendOrigin}/account-delete?token=${encodeURIComponent(rawToken)}`;
+    const mailRes = await sendTemplatedEmail({
+      to: email,
+      templateKey: 'account_deletion',
+      displayName: profile?.display_name || null,
+      actionLink,
+      expiryHours: ACCOUNT_DELETION_TOKEN_TTL_HOURS,
+    });
+
+    if (!mailRes.sent) {
+      res.status(502).json({
+        error: mailRes.error || 'ارسال ایمیل حذف حساب ناموفق بود.',
+      });
+      return;
+    }
+
+    const audit = await writeAuditLog({
+      adminEmail: req.admin!.email,
+      action: 'send_account_deletion_link',
+      targetUserId: userId,
+      details: { reason, email, expiresInHours: ACCOUNT_DELETION_TOKEN_TTL_HOURS },
+    });
+
+    res.json({
+      ok: true,
+      message: 'ایمیل لینک حذف حساب کاربری ارسال شد.',
+      audit,
+    });
+  } catch (err) {
+    const code = err && typeof err === 'object' && 'code' in err ? String((err as { code?: string }).code) : '';
+    if (code === 'ACCOUNT_DELETION_TABLE_MISSING') {
+      res.status(503).json({
+        code,
+        error: err instanceof Error ? err.message : 'جدول توکن حذف حساب ایجاد نشده است.',
+      });
+      return;
+    }
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'خطا در ارسال لینک حذف حساب',
     });
   }
 });
@@ -1953,6 +2056,7 @@ router.get('/system-health', async (_req, res) => {
     'dong_event_access',
     'admin_audit_logs',
     'admin_settings',
+    'account_deletion_tokens',
   ] as const;
 
   let authOk = false;

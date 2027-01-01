@@ -7,6 +7,7 @@ import dotenv from 'dotenv';
 import compression from 'compression';
 import authRoutes from './server/routes/auth.ts';
 import adminRoutes from './server/routes/admin.ts';
+import accountDeletionPublicRoutes from './server/routes/accountDeletionPublic.ts';
 import { getAllowedCorsOrigins } from './server/config.ts';
 import { ensureSettingsLoaded } from './server/settingsStore.ts';
 
@@ -61,6 +62,7 @@ async function startServer() {
 
   app.use(compression());
   app.use(express.json({ limit: '1mb' }));
+  app.use(express.urlencoded({ extended: false, limit: '32kb' }));
 
   // Never allow caching on sensitive admin/auth API responses + strict CORS allowlist (never *)
   app.use('/api', async (req, res, next) => {
@@ -97,6 +99,7 @@ async function startServer() {
 
   app.use('/api/auth', authRoutes);
   app.use('/api/admin', adminRoutes);
+  app.use(accountDeletionPublicRoutes);
 
   app.use('/api/*', (_req, res) => {
     res.status(404).json({ error: 'مسیر API مورد نظر یافت نشد.' });

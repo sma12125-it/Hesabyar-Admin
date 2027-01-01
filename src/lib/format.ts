@@ -79,6 +79,8 @@ export function formatBytesFa(bytes: number | null | undefined): string {
 
 export const AUDIT_ACTION_LABELS: Record<string, string> = {
   send_password_reset: 'ارسال لینک بازیابی رمز',
+  send_account_deletion_link: 'ارسال لینک حذف حساب',
+  account_deleted_by_user_link: 'حذف حساب با لینک کاربر',
   set_temp_password: 'تنظیم رمز عبور موقت',
   confirm_email: 'تأیید دستی ایمیل',
   revoke_sessions: 'خروج اجباری از نشست‌ها',

@@ -40,6 +40,7 @@ export interface PersistedSettingsSnapshot {
   emailBodyText?: string;
   emailButtonText?: string;
   emailFooterText?: string;
+  emailTemplates?: unknown;
 }
 
 export interface ServerConfigStatus {
@@ -151,6 +152,10 @@ export function getEmailTemplate(): EmailTemplateSettings {
   };
 }
 
+export function getPersistedEmailTemplatesRaw(): unknown {
+  return persistedSnapshot?.emailTemplates;
+}
+
 export function getConfigStatus(): ServerConfigStatus {
   const missingVars: string[] = [];
   if (!getSupabaseUrl()) missingVars.push('SUPABASE_URL');
@@ -211,6 +216,23 @@ export function getEffectiveAdminAllowedEmailsRaw(): string {
  * Prefers APP_URL, then a configured CORS_ALLOWED_ORIGINS entry.
  * Local development may fall back to localhost; production returns null if unset.
  */
+/**
+ * Public origin of this Express admin backend.
+ * Used for account-deletion confirmation links. Never trusts Host headers.
+ * Prefers ADMIN_PUBLIC_URL, then Render's RENDER_EXTERNAL_URL.
+ */
+export function getBackendPublicOrigin(): string | null {
+  const explicit = normalizeHttpUrl(envString('ADMIN_PUBLIC_URL'));
+  if (explicit) return explicit;
+  const renderUrl = normalizeHttpUrl(envString('RENDER_EXTERNAL_URL'));
+  if (renderUrl) return renderUrl;
+  if (process.env.NODE_ENV !== 'production') {
+    const port = (process.env.PORT || '3000').trim() || '3000';
+    return `http://localhost:${port}`;
+  }
+  return null;
+}
+
 export function getAppBaseUrl(): string | null {
   const appUrl = normalizeHttpUrl(getEffectiveAppUrl());
   if (appUrl) return appUrl;

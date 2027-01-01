@@ -149,3 +149,14 @@ export function isTableMissingError(err: { code?: string; message?: string } | n
   const msg = (err.message || '').toLowerCase();
   return msg.includes('does not exist') || msg.includes('could not find the table');
 }
+
+export function isColumnMissingError(
+  err: { code?: string; message?: string } | null | undefined,
+  column?: string
+): boolean {
+  if (!err) return false;
+  if (err.code === '42703' || err.code === 'PGRST204') return true;
+  const msg = (err.message || '').toLowerCase();
+  const mentionsColumn = column ? msg.includes(column.toLowerCase()) : msg.includes('column');
+  return mentionsColumn && (msg.includes('does not exist') || msg.includes('could not find') || msg.includes('schema cache'));
+}
