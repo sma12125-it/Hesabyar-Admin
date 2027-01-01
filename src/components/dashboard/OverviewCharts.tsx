@@ -21,24 +21,43 @@ import { getChartTheme } from './chartTheme';
 interface ChartCardProps {
   title: string;
   description?: string;
+  metric?: string;
+  accent?: string;
   children: ReactNode;
   className?: string;
 }
 
-export function ChartCard({ title, description, children, className = '' }: ChartCardProps) {
+export function ChartCard({
+  title,
+  description,
+  metric,
+  accent = '#0d9488',
+  children,
+  className = '',
+}: ChartCardProps) {
   return (
     <section
-      className={`min-w-0 rounded-xl border border-slate-200 bg-white p-3.5 sm:p-5 dark:border-slate-800 dark:bg-slate-900 ${className}`}
+      className={`min-w-0 overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 ${className}`}
     >
-      <div className="mb-3 sm:mb-4">
-        <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{title}</h2>
-        {description ? (
-          <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500 sm:text-xs dark:text-slate-400">
-            {description}
-          </p>
-        ) : null}
+      <div className="h-1 w-full" style={{ background: `linear-gradient(90deg, ${accent}, ${accent}99)` }} />
+      <div className="p-3 sm:p-4">
+        <div className="mb-2.5 flex items-start justify-between gap-2 sm:mb-3">
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{title}</h2>
+            {description ? (
+              <p className="mt-0.5 hidden text-[11px] leading-relaxed text-slate-500 sm:block dark:text-slate-400">
+                {description}
+              </p>
+            ) : null}
+          </div>
+          {metric ? (
+            <span className="shrink-0 rounded-full bg-slate-50 px-2 py-0.5 text-[11px] font-bold tabular-nums text-slate-800 ring-1 ring-slate-200 dark:bg-slate-800 dark:text-slate-100 dark:ring-slate-700">
+              {metric}
+            </span>
+          ) : null}
+        </div>
+        {children}
       </div>
-      {children}
     </section>
   );
 }
@@ -69,7 +88,7 @@ export function TrendAreaChart({
   data,
   seriesLabel,
   color,
-  heightClass = 'h-52 sm:h-64',
+  heightClass = 'h-44 sm:h-56',
 }: TrendChartProps) {
   const theme = getChartTheme(isDark);
   const stroke = color || theme.teal;
@@ -144,17 +163,21 @@ export function CombinedActivityChart({
   }));
 
   return (
-    <div className="h-56 w-full min-w-0 sm:h-72" dir="ltr">
+    <div className="h-48 w-full min-w-0 sm:h-64" dir="ltr">
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
           <defs>
             <linearGradient id="hySignupCombo" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="5%" stopColor={theme.indigo} stopOpacity={0.28} />
+              <stop offset="95%" stopColor={theme.indigo} stopOpacity={0} />
+            </linearGradient>
+            <linearGradient id="hySnapshotCombo" x1="0" y1="0" x2="0" y2="1">
               <stop offset="5%" stopColor={theme.teal} stopOpacity={0.22} />
               <stop offset="95%" stopColor={theme.teal} stopOpacity={0} />
             </linearGradient>
-            <linearGradient id="hySnapshotCombo" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor={theme.sky} stopOpacity={0.18} />
-              <stop offset="95%" stopColor={theme.sky} stopOpacity={0} />
+            <linearGradient id="hySignInCombo" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="5%" stopColor={theme.amber} stopOpacity={0.18} />
+              <stop offset="95%" stopColor={theme.amber} stopOpacity={0} />
             </linearGradient>
           </defs>
           <CartesianGrid strokeDasharray="3 3" stroke={theme.grid} vertical={false} />
@@ -200,23 +223,23 @@ export function CombinedActivityChart({
           <Area
             type="monotone"
             dataKey="signups"
-            stroke={theme.teal}
-            strokeWidth={2}
+            stroke={theme.indigo}
+            strokeWidth={2.2}
             fill="url(#hySignupCombo)"
           />
           <Area
             type="monotone"
             dataKey="snapshots"
-            stroke={theme.sky}
-            strokeWidth={2}
+            stroke={theme.teal}
+            strokeWidth={2.2}
             fill="url(#hySnapshotCombo)"
           />
           <Area
             type="monotone"
             dataKey="signIns"
             stroke={theme.amber}
-            strokeWidth={2}
-            fill="transparent"
+            strokeWidth={2.2}
+            fill="url(#hySignInCombo)"
           />
         </AreaChart>
       </ResponsiveContainer>
@@ -237,7 +260,7 @@ export function BreakdownDonutChart({ isDark, data, colors }: BreakdownChartProp
 
   return (
     <div className="grid grid-cols-1 items-center gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <div className="relative mx-auto h-44 w-full max-w-[220px] min-w-0" dir="ltr">
+      <div className="relative mx-auto h-36 w-full max-w-[200px] min-w-0 sm:h-44 sm:max-w-[220px]" dir="ltr">
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
             <Pie
@@ -310,7 +333,7 @@ export function ActivityBarChart({ isDark, data, colors }: ActivityBarProps) {
   const chartData = data.map((item) => ({ ...item, name: item.label }));
 
   return (
-    <div className="h-52 w-full min-w-0 sm:h-56" dir="ltr">
+    <div className="h-44 w-full min-w-0 sm:h-52" dir="ltr">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 8 }}>
           <CartesianGrid strokeDasharray="3 3" stroke={theme.grid} vertical={false} />
@@ -372,7 +395,7 @@ export function AuditTrendChart({ isDark, data }: { isDark: boolean; data: Overv
             labelFormatter={(label) => formatShortChartDay(String(label))}
             formatter={(value) => [formatFaNumber(Number(value)), 'اقدام ادمین']}
           />
-          <Bar dataKey="count" fill={theme.teal} radius={[6, 6, 0, 0]} maxBarSize={18} />
+          <Bar dataKey="count" fill={theme.violet} radius={[6, 6, 0, 0]} maxBarSize={18} />
         </BarChart>
       </ResponsiveContainer>
     </div>

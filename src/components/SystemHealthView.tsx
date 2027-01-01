@@ -3,6 +3,8 @@ import { CheckCircle2, RefreshCw, XCircle, AlertTriangle } from 'lucide-react';
 import { apiRequest, ApiError } from '../lib/api';
 import { formatFaDateTime, formatFaNumber } from '../lib/format';
 import type { SystemHealthResponse } from '../types/admin';
+import { PageHeader, RefreshButton } from './ui/PageHeader';
+import { StatusPill } from './ui/UserAvatar';
 
 export function SystemHealthView() {
   const [data, setData] = useState<SystemHealthResponse | null>(null);
@@ -28,16 +30,16 @@ export function SystemHealthView() {
 
   if (loading) {
     return (
-      <div className="space-y-4">
-        <div className="h-32 animate-pulse rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900" />
-        <div className="h-64 animate-pulse rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900" />
+      <div className="space-y-3">
+        <div className="h-24 animate-pulse rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900" />
+        <div className="h-48 animate-pulse rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900" />
       </div>
     );
   }
 
   if (error || !data) {
     return (
-      <div className="rounded-xl border border-rose-200 bg-rose-50/70 p-6 text-center dark:border-rose-900/60 dark:bg-rose-950/30">
+      <div className="rounded-2xl border border-rose-200 bg-rose-50/70 p-6 text-center dark:border-rose-900/60 dark:bg-rose-950/30">
         <p className="text-sm text-rose-800 dark:text-rose-200">
           {error || 'بررسی وضعیت سیستم ناموفق بود.'}
         </p>
@@ -53,175 +55,119 @@ export function SystemHealthView() {
     );
   }
 
+  const cards = [
+    {
+      label: 'Supabase Auth',
+      ok: data.auth.connected,
+      value: data.auth.connected ? 'متصل' : 'قطع / خطا',
+      note: data.auth.connected
+        ? `مدیران مجاز: ${formatFaNumber(data.environment.allowedEmailsCount)}`
+        : data.auth.error || 'عدم دسترسی',
+      tone: data.auth.connected ? 'emerald' : 'rose',
+    },
+    {
+      label: 'کلیدهای سرور',
+      ok: data.environment.supabaseConfigured,
+      value: data.environment.supabaseConfigured ? 'تنظیم شده' : 'ناقص',
+      note: data.environment.supabaseConfigured
+        ? 'فقط در محیط امن سرور'
+        : data.environment.missingSupabaseVars.join('، '),
+      tone: data.environment.supabaseConfigured ? 'indigo' : 'rose',
+    },
+    {
+      label: 'SMTP پشتیبانی',
+      ok: data.environment.smtpConfigured,
+      value: data.environment.smtpConfigured ? 'تنظیم‌شده' : 'اختیاری / خاموش',
+      note: data.environment.smtpConfigured
+        ? 'ایمیل فارسی برندشده فعال است'
+        : 'بازیابی از طریق Supabase Auth',
+      tone: data.environment.smtpConfigured ? 'amber' : 'amber',
+    },
+  ] as const;
+
+  const toneClass = {
+    emerald: 'from-emerald-500 to-teal-500 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300',
+    indigo: 'from-indigo-500 to-violet-500 bg-indigo-50 text-indigo-800 dark:bg-indigo-950/30 dark:text-indigo-300',
+    amber: 'from-amber-500 to-orange-500 bg-amber-50 text-amber-800 dark:bg-amber-950/30 dark:text-amber-300',
+    rose: 'from-rose-500 to-orange-500 bg-rose-50 text-rose-800 dark:bg-rose-950/30 dark:text-rose-300',
+  };
+
   return (
-    <div className="min-w-0 space-y-4 sm:space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-lg font-bold text-slate-900 sm:text-xl dark:text-slate-100">
-            وضعیت سیستم و اتصالات
-          </h1>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            نمای فقط‌خواندنی از سلامت اتصال سرور به Supabase Auth، جداول دیتابیس و SMTP (بدون نمایش هیچ کلید یا رمزی) · آخرین بررسی:{' '}
-            <span className="tabular-nums">{formatFaDateTime(data.checkedAt)}</span>
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={load}
-          className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"
-        >
-          <RefreshCw className="h-3.5 w-3.5" />
-          <span>بررسی مجدد</span>
-        </button>
+    <div className="min-w-0 space-y-3">
+      <PageHeader
+        title="وضعیت سیستم"
+        description={`آخرین بررسی: ${formatFaDateTime(data.checkedAt)}`}
+        accent="emerald"
+        actions={<RefreshButton onClick={load} label="بررسی مجدد" />}
+      />
+
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        {cards.map((card) => (
+          <div
+            key={card.label}
+            className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900"
+          >
+            <div className={`h-1 bg-gradient-to-l ${toneClass[card.tone].split(' ')[0]} ${toneClass[card.tone].split(' ')[1]}`} />
+            <div className="p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{card.label}</span>
+                {card.ok ? (
+                  <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                ) : card.tone === 'amber' ? (
+                  <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+                ) : (
+                  <XCircle className="h-4 w-4 text-rose-600 dark:text-rose-400" />
+                )}
+              </div>
+              <p className="mt-1 text-sm font-bold text-slate-900 dark:text-slate-100">{card.value}</p>
+              <p className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">{card.note}</p>
+            </div>
+          </div>
+        ))}
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
-        <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Supabase Auth
-            </span>
-            {data.auth.connected ? (
-              <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-            ) : (
-              <XCircle className="h-4 w-4 text-rose-600 dark:text-rose-400" />
-            )}
-          </div>
-          <p
-            className={`mt-2 text-base font-bold ${
-              data.auth.connected
-                ? 'text-emerald-700 dark:text-emerald-400'
-                : 'text-rose-600 dark:text-rose-400'
-            }`}
-          >
-            {data.auth.connected ? 'متصل' : 'قطع / خطا'}
-          </p>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            {data.auth.connected
-              ? `تعداد مدیران مجاز: ${formatFaNumber(data.environment.allowedEmailsCount)} ایمیل`
-              : data.auth.error || 'عدم دسترسی'}
-          </p>
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <div className="border-b border-slate-200 px-3 py-2.5 dark:border-slate-800">
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">جداول دیتابیس</h2>
         </div>
-
-        <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              کلیدهای سمت سرور Supabase
-            </span>
-            {data.environment.supabaseConfigured ? (
-              <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-            ) : (
-              <XCircle className="h-4 w-4 text-rose-600 dark:text-rose-400" />
-            )}
-          </div>
-          <p
-            className={`mt-2 text-base font-bold ${
-              data.environment.supabaseConfigured
-                ? 'text-emerald-700 dark:text-emerald-400'
-                : 'text-rose-600 dark:text-rose-400'
-            }`}
-          >
-            {data.environment.supabaseConfigured ? 'تنظیم شده' : 'ناقص'}
+        {data.tables.length === 0 ? (
+          <p className="px-4 py-8 text-center text-xs text-slate-500">
+            برای بررسی جداول ابتدا باید اتصال Supabase برقرار شود.
           </p>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            {data.environment.supabaseConfigured
-              ? 'فقط در محیط امن سرور نگهداری می‌شوند'
-              : `متغیرهای ناموجود: ${data.environment.missingSupabaseVars.join('، ')}`}
-          </p>
-        </div>
-
-        <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 sm:col-span-2 sm:p-5 lg:col-span-1 dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              سرویس ایمیل پشتیبانی (SMTP)
-            </span>
-            {data.environment.smtpConfigured ? (
-              <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-            ) : (
-              <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-            )}
-          </div>
-          <p
-            className={`mt-2 text-base font-bold ${
-              data.environment.smtpConfigured
-                ? 'text-emerald-700 dark:text-emerald-400'
-                : 'text-amber-700 dark:text-amber-400'
-            }`}
-          >
-            {data.environment.smtpConfigured ? 'متصل / تنظیم‌شده' : 'تنظیم‌نشده (اختیاری)'}
-          </p>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            {data.environment.smtpConfigured
-              ? 'ارسال ایمیل فارسی برندشده فعال است'
-              : 'در صورت نبود SMTP، لینک بازیابی از طریق Supabase Auth ارسال می‌شود'}
-          </p>
-        </div>
-      </div>
-
-      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-        <div className="border-b border-slate-200 px-5 py-4 dark:border-slate-800">
-          <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-            وضعیت جداول دیتابیس Supabase
-          </h2>
-        </div>
-        <div className="max-w-full overflow-x-auto">
-          <table className="w-full min-w-[600px] border-collapse text-right text-xs">
-            <thead>
-              <tr className="border-b border-slate-200 bg-slate-50/80 font-semibold text-slate-600 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-300">
-                <th className="px-5 py-3">نام جدول</th>
-                <th className="px-5 py-3">وضعیت</th>
-                <th className="px-5 py-3">تعداد رکورد</th>
-                <th className="px-5 py-3">توضیحات</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-              {data.tables.length === 0 ? (
-                <tr>
-                  <td colSpan={4} className="px-5 py-10 text-center text-slate-500">
-                    برای بررسی جداول ابتدا باید اتصال Supabase برقرار شود.
-                  </td>
-                </tr>
-              ) : (
-                data.tables.map((t) => (
-                  <tr key={t.name}>
-                    <td className="px-5 py-3 font-mono text-slate-900 dark:text-slate-100 ltr-inline text-right">
-                      public.{t.name}
-                    </td>
-                    <td className="px-5 py-3">
-                      {t.accessible ? (
-                        <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700 dark:text-emerald-400">
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                          <span>متصل</span>
-                        </span>
-                      ) : !t.exists ? (
-                        <span className="inline-flex items-center gap-1.5 font-medium text-amber-700 dark:text-amber-400">
-                          <AlertTriangle className="h-3.5 w-3.5" />
-                          <span>ایجاد نشده</span>
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1.5 font-medium text-rose-600 dark:text-rose-400">
-                          <XCircle className="h-3.5 w-3.5" />
-                          <span>خطا</span>
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-5 py-3 tabular-nums text-slate-700 dark:text-slate-300">
-                      {t.rowCount === null ? '—' : formatFaNumber(t.rowCount)}
-                    </td>
-                    <td className="px-5 py-3 text-slate-500 dark:text-slate-400">
-                      {t.error ||
-                        (t.name === 'admin_audit_logs'
-                          ? 'ثبت گزارش اقدامات ادمین (RLS فعال)'
-                          : t.name === 'admin_settings'
-                            ? 'تنظیمات زمان اجرای پنل (RLS فعال)'
-                            : 'دسترس‌پذیر از طریق Service Role')}
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+        ) : (
+          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+            {data.tables.map((t) => (
+              <li key={t.name} className="flex min-w-0 items-center gap-2.5 px-3 py-2">
+                <span
+                  className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white ${
+                    t.accessible ? 'bg-emerald-600' : !t.exists ? 'bg-amber-500' : 'bg-rose-600'
+                  }`}
+                >
+                  {t.accessible ? <CheckCircle2 className="h-4 w-4" /> : <AlertTriangle className="h-4 w-4" />}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-mono text-xs text-slate-900 ltr-inline text-right dark:text-slate-100">
+                    public.{t.name}
+                  </p>
+                  <p className="truncate text-[11px] text-slate-500">
+                    {t.error ||
+                      (t.name === 'admin_audit_logs'
+                        ? 'گزارش اقدامات ادمین'
+                        : t.name === 'admin_settings'
+                          ? 'تنظیمات پنل'
+                          : 'دسترس‌پذیر')}
+                  </p>
+                </div>
+                <StatusPill tone={t.accessible ? 'success' : !t.exists ? 'warning' : 'danger'}>
+                  {t.accessible ? 'متصل' : !t.exists ? 'ایجاد نشده' : 'خطا'}
+                </StatusPill>
+                <span className="hidden shrink-0 text-[11px] tabular-nums text-slate-500 sm:inline">
+                  {t.rowCount === null ? '—' : formatFaNumber(t.rowCount)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
     </div>
   );

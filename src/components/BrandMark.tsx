@@ -1,4 +1,7 @@
+import { useId } from 'react';
+
 export function BrandMark({ className = 'h-8 w-8' }: { className?: string }) {
+  const gradientId = useId().replace(/:/g, '');
   return (
     <svg
       viewBox="0 0 36 36"
@@ -7,7 +10,14 @@ export function BrandMark({ className = 'h-8 w-8' }: { className?: string }) {
       className={className}
       aria-hidden="true"
     >
-      <rect width="36" height="36" rx="9" className="fill-teal-700 dark:fill-teal-600" />
+      <defs>
+        <linearGradient id={gradientId} x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#0d9488" />
+          <stop offset="0.55" stopColor="#4f46e5" />
+          <stop offset="1" stopColor="#7c3aed" />
+        </linearGradient>
+      </defs>
+      <rect width="36" height="36" rx="9" fill={`url(#${gradientId})`} />
       <path
         d="M11 23.5V15.5M18 23.5V11.5M25 23.5V18"
         stroke="white"

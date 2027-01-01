@@ -65,25 +65,46 @@ function Card({
   icon: Icon,
   title,
   description,
+  tone = 'teal',
   children,
 }: {
   icon: typeof Shield;
   title: string;
   description: string;
+  tone?: 'teal' | 'indigo' | 'violet' | 'amber';
   children: ReactNode;
 }) {
+  const iconTone =
+    tone === 'indigo'
+      ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300'
+      : tone === 'violet'
+        ? 'bg-violet-500/15 text-violet-700 dark:text-violet-300'
+        : tone === 'amber'
+          ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+          : 'bg-teal-500/15 text-teal-800 dark:text-teal-300';
+  const bar =
+    tone === 'indigo'
+      ? 'from-indigo-500 to-violet-500'
+      : tone === 'violet'
+        ? 'from-violet-500 to-fuchsia-500'
+        : tone === 'amber'
+          ? 'from-amber-500 to-orange-500'
+          : 'from-teal-500 to-cyan-500';
   return (
-    <section className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900">
-      <div className="mb-4 flex items-start gap-3">
-        <div className="mt-0.5 rounded-lg bg-teal-700/10 p-2 text-teal-800 dark:bg-teal-500/15 dark:text-teal-300">
-          <Icon className="h-4 w-4" />
+    <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+      <div className={`h-1 bg-gradient-to-l ${bar}`} />
+      <div className="p-3.5 sm:p-4">
+        <div className="mb-3 flex items-start gap-3">
+          <div className={`mt-0.5 rounded-lg p-2 ${iconTone}`}>
+            <Icon className="h-4 w-4" />
+          </div>
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{title}</h2>
+            <p className="mt-1 hidden text-xs leading-relaxed text-slate-500 sm:block dark:text-slate-400">{description}</p>
+          </div>
         </div>
-        <div className="min-w-0">
-          <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{title}</h2>
-          <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">{description}</p>
-        </div>
+        {children}
       </div>
-      {children}
     </section>
   );
 }
@@ -421,18 +442,20 @@ export function SettingsView({ adminEmail, onSettingsSaved, onApiBaseUrlChanged 
   const previewFooter = escapeHtml(emailFooterText).replace(/\r\n|\r|\n/g, '<br />');
 
   return (
-    <div className="min-w-0 space-y-4 sm:space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="min-w-0 space-y-3">
+      <div className="flex min-w-0 items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-lg font-bold text-slate-900 sm:text-xl dark:text-slate-100">تنظیمات پنل</h1>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            مدیریت آدرس‌ها، SMTP، قالب ایمیل فارسی و اتصال Supabase بدون نیاز به ورود روزمره به Render یا داشبورد Supabase
+          <div className="flex items-center gap-2">
+            <span className="h-5 w-1.5 shrink-0 rounded-full bg-gradient-to-b from-sky-500 to-indigo-500" />
+            <h1 className="truncate text-base font-bold text-slate-900 sm:text-lg dark:text-slate-100">تنظیمات پنل</h1>
+          </div>
+          <p className="mt-1 hidden text-xs text-slate-500 sm:block dark:text-slate-400">
+            آدرس‌ها، SMTP، قالب ایمیل فارسی و اتصال Supabase
             {settings.updatedAt ? (
               <>
                 {' '}
                 · آخرین ذخیره:{' '}
                 <span className="tabular-nums">{formatFaDateTime(settings.updatedAt)}</span>
-                {settings.updatedBy ? ` توسط ${settings.updatedBy}` : ''}
               </>
             ) : null}
           </p>
@@ -440,10 +463,10 @@ export function SettingsView({ adminEmail, onSettingsSaved, onApiBaseUrlChanged 
         <button
           type="button"
           onClick={() => void load()}
-          className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"
+          className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"
         >
           <RefreshCw className="h-3.5 w-3.5" />
-          <span>بروزرسانی</span>
+          <span className="hidden sm:inline">بروزرسانی</span>
         </button>
       </div>
 
@@ -474,6 +497,7 @@ export function SettingsView({ adminEmail, onSettingsSaved, onApiBaseUrlChanged 
 
       <Card
         icon={Shield}
+        tone="indigo"
         title="آدرس‌ها و دسترسی ادمین"
         description="APP_URL برای لینک بازیابی رمز استفاده می‌شود. مبدأهای CORS در هر درخواست از مقدار مؤثر فعلی خوانده می‌شوند. ایمیل حساب فعلی را نمی‌توان از فهرست مدیران حذف کرد."
       >
@@ -511,6 +535,7 @@ export function SettingsView({ adminEmail, onSettingsSaved, onApiBaseUrlChanged 
 
       <Card
         icon={Mail}
+        tone="amber"
         title="تنظیمات ایمیل (SMTP) و ارسال ایمیل تست"
         description="رمز SMTP هرگز به مرورگر برنمی‌گردد. اگر فیلد رمز را خالی بگذارید، رمز ذخیره‌شده قبلی حفظ می‌شود."
       >
@@ -582,6 +607,7 @@ export function SettingsView({ adminEmail, onSettingsSaved, onApiBaseUrlChanged 
 
       <Card
         icon={Mail}
+        tone="violet"
         title="متن و قالب ایمیل بازیابی رمز عبور"
         description="همه فیلدها قبل از ارسال HTML-escape می‌شوند. پیش‌نمایش زیر همان ساختار راست‌به‌چپ ایمیل واقعی را نشان می‌دهد."
       >
@@ -655,6 +681,7 @@ export function SettingsView({ adminEmail, onSettingsSaved, onApiBaseUrlChanged 
 
       <Card
         icon={Database}
+        tone="teal"
         title="اتصال دیتابیس Supabase و خروجی آماده .env برای Render"
         description="کلیدهای فعلی هرگز نمایش داده نمی‌شوند. می‌توانید اتصال جدید را آزمایش کنید، به‌صورت لحظه‌ای روی سرور اعمال کنید، یا خروجی .env را برای Render کپی کنید."
       >

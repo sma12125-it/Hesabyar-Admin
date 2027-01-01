@@ -6,6 +6,8 @@ export interface ChartTheme {
   rose: string;
   slate: string;
   emerald: string;
+  indigo: string;
+  violet: string;
   grid: string;
   tick: string;
   tooltipBg: string;
@@ -15,13 +17,15 @@ export interface ChartTheme {
 
 export function getChartTheme(isDark: boolean): ChartTheme {
   return {
-    teal: isDark ? '#2dd4bf' : '#0f766e',
+    teal: isDark ? '#2dd4bf' : '#0d9488',
     tealSoft: isDark ? '#5eead4' : '#14b8a6',
     sky: isDark ? '#38bdf8' : '#0284c7',
     amber: isDark ? '#fbbf24' : '#d97706',
     rose: isDark ? '#fb7185' : '#e11d48',
     slate: isDark ? '#94a3b8' : '#64748b',
     emerald: isDark ? '#34d399' : '#059669',
+    indigo: isDark ? '#818cf8' : '#4f46e5',
+    violet: isDark ? '#c4b5fd' : '#7c3aed',
     grid: isDark ? '#1e293b' : '#e2e8f0',
     tick: isDark ? '#94a3b8' : '#64748b',
     tooltipBg: isDark ? '#0f172a' : '#ffffff',
@@ -30,4 +34,4 @@ export function getChartTheme(isDark: boolean): ChartTheme {
   };
 }
 
-export const BREAKDOWN_COLORS = ['teal', 'amber', 'rose', 'sky', 'emerald', 'slate'] as const;
+export const BREAKDOWN_COLORS = ['teal', 'amber', 'rose', 'sky', 'emerald', 'indigo'] as const;
