@@ -30,6 +30,7 @@ function buildContentSecurityPolicy(): string {
     "font-src 'self' https://fonts.gstatic.com data:",
     "img-src 'self' data: blob:",
     "connect-src 'self'",
+    "manifest-src 'self'",
     "worker-src 'self' blob:",
   ].join('; ');
 }
@@ -177,8 +178,25 @@ export class ErrorOverlay extends HTMLElement {}
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir, { index: false }));
-    app.get('*', (_req, res) => {
+    app.use(
+      express.static(distDir, {
+        index: false,
+        setHeaders(res, filePath) {
+          // Express 4 / send still uses mime 1.x, which does not map .webmanifest.
+          // Production also sends X-Content-Type-Options: nosniff, so the
+          // manifest must be served as application/manifest+json.
+          if (filePath.endsWith('.webmanifest')) {
+            res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+          }
+        },
+      })
+    );
+    app.get('*', (req, res) => {
+      // Keep missing static assets as 404 instead of returning the SPA shell.
+      if (path.extname(req.path)) {
+        res.status(404).end();
+        return;
+      }
       const indexFile = path.join(distDir, 'index.html');
       if (fs.existsSync(indexFile)) {
         res.sendFile(indexFile);
